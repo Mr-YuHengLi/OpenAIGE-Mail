@@ -60,10 +60,14 @@ python app.py
 
 仓库不包含生产数据、默认密码或可共用的测试账号。
 
+## 可选：私用 AI 多邮箱连接
+
+[部署与权限说明](docs/private-workspace-mcp.md) · 默认关闭。添加邮箱不等于给 AI 授权。每个邮箱分别选择读取、历史、附件、写入和发信权限；发信还需要用户按封确认。新增邮箱不会继承旧授权。仅供私用和自托管，并非公共应用目录上架版本。
+
 ## 测试、更新和反馈
 
 ```sh
-python -B -m unittest -q test_multiprovider test_provider_wire test_workspace
+python -B -m unittest discover -q
 ```
 
 `app.py` 启动时加载同目录的 `webmail.html`。替换 UI 后重启应用并做测试；不要把本机账号、数据或私有配置提交到仓库。

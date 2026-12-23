@@ -780,7 +780,8 @@ def cert_ready():
     return os.path.exists(os.path.join(TLS_DIR, "fullchain.pem")) and \
            os.path.exists(os.path.join(TLS_DIR, "privkey.pem"))
 
-INDEX_HTML = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "webmail.html"), encoding="utf-8").read()
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "webmail.html"), encoding="utf-8") as _html:
+    INDEX_HTML = _html.read()
 
 # --------------------------------------------------------------- handler ---
 class Handler(BaseHTTPRequestHandler):
@@ -819,7 +820,7 @@ class Handler(BaseHTTPRequestHandler):
             headers["Cache-Control"] = cache
         if extra:
             headers.update(extra)
-        if len(body) > 1024 and "gzip" in self.headers.get("Accept-Encoding", "") \
+        if not getattr(self, "no_response_compression", False) and len(body) > 1024 and "gzip" in self.headers.get("Accept-Encoding", "") \
                 and ctype.startswith(("text/", "application/json")):
             body = gzip.compress(body, 6)
             headers["Content-Encoding"] = "gzip"
@@ -1306,6 +1307,14 @@ def _attach_mail_mcp():
             old_post(handler)
     Handler.do_GET, Handler.do_POST = get, post
 
+def _attach_workspace_mail_mcp():
+    if os.environ.get("WORKSPACE_MAIL_MCP_ENABLED") != "1":
+        return None
+    from mail_workspace_mcp import attach
+    return attach(sys.modules[__name__])
+
+
 if __name__ == "__main__":
     _attach_mail_mcp()
+    _attach_workspace_mail_mcp()
     main()
