@@ -2250,7 +2250,7 @@ function mailTranslationActionLabel(){
   mailTranslationRetry?"重试翻译":"翻译成中文"
 }
 function readerTranslationMarkup(m,ref){
- if(!mailTranslationAllowed(ref))return "";
+ if(!mailTranslationAllowed(ref))return '<p class="reader-translation-empty">当前邮箱视图暂不支持翻译，已保留原文。</p>';
  if(!mailTranslationText(m))return '<p class="reader-translation-empty">没有可翻译的纯文本正文</p>';
  return `<div class="reader-translation">
   <button type="button" class="reader-translation-action" id="mailTranslateToggle"
