@@ -13,6 +13,7 @@ from collections import deque
 from datetime import datetime, timezone
 import mail_providers as providers
 import browser_workspace as workspace
+from mail_cache import SecureMailCache
 import mail_folders
 import mail_parts
 import sys
@@ -73,6 +74,8 @@ def db():
     conn.row_factory = sqlite3.Row
     return conn
 
+_cache_store = SecureMailCache(db, KEY)
+
 def init_db():
     with _db_lock, db() as c:
         c.executescript("""
@@ -112,20 +115,16 @@ def init_db():
             if c.execute("SELECT 1 FROM provider_credentials WHERE email=?",(address,)).fetchone():
                 raise RuntimeError("MCP account is already bound to another provider")
             c.execute("INSERT INTO mcp_account_pin(email) VALUES(?)",(address,))
+    _cache_store.prepare()
 
 def cache_get(k):
-    with db() as c:
-        r = c.execute("SELECT v,ts FROM cache WHERE k=?", (k,)).fetchone()
-    return (json.loads(r["v"]), r["ts"]) if r else (None, 0)
+    return _cache_store.get(k)
 
 def cache_set(k, v):
-    with _db_lock, db() as c:
-        c.execute("INSERT OR REPLACE INTO cache(k,v,ts) VALUES(?,?,?)",
-                  (k, json.dumps(v, ensure_ascii=False), time.time()))
+    _cache_store.set(k, v)
 
 def cache_del_prefix(prefix):
-    with _db_lock, db() as c:
-        c.execute("DELETE FROM cache WHERE substr(k,1,length(?))=?", (prefix, prefix))
+    _cache_store.delete_prefix(prefix)
 
 # ------------------------------------------------------------------ imap ---
 FOLDER_KEYS = ["inbox", "sent", "drafts", "trash"]

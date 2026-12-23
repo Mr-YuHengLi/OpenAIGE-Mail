@@ -264,7 +264,8 @@ class Cases(unittest.TestCase):
         self.assertIsNone(adapter.session(h))
         with app.db() as c:
             self.assertEqual(c.execute("SELECT display FROM credentials").fetchone()[0],"Demo")
-            self.assertEqual(c.execute("SELECT COUNT(*) FROM cache WHERE k='legacy|key'").fetchone()[0],1)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM cache WHERE k='legacy|key'").fetchone()[0],0)
+        self.assertEqual(app.cache_get("legacy|key")[0], {})
 
     def test_unique_binding_preflight_and_legacy_rollback_isolation(self):
         addr="user@business.invalid"
