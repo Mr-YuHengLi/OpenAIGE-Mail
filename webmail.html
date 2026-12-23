@@ -614,6 +614,74 @@ button.top-account:hover{background:var(--hover)}
 }
 
 .mail-scope-label{display:none!important}
+/* Lightweight mailbox navigation: restrained color, no duplicated mobile identity. */
+.toolbar-more{border:0;background:transparent;color:#075fbf;min-height:42px;padding-inline:10px}
+.toolbar-more:hover,.toolbar-more[aria-expanded="true"]{background:#edf2fa}
+.toolbar-more .ic{width:19px;height:19px}
+.toolbar-more:focus-visible,.phone-toolbar button:focus-visible,#folders button:focus-visible{outline:2px solid #0071e3;outline-offset:-2px}
+.account-nav .member-short-label{display:none}
+.folder .ic{color:#116dcc}
+.account-nav .member-entry>.branch-arrow{color:#737985}
+.account-nav .folder.on,.folder.on{color:#0a5fb9;background:#eaf2fe}
+.account-nav .folder.on .ic,.folder.on .ic{color:inherit}
+@media (min-width:900px){
+ .sidebar .folder{border-radius:9px;padding-inline-start:12px}
+ .sidebar .mailbox-children{padding-inline-start:13px}
+ .sidebar .member-entry{min-height:38px}
+ .sidebar .folder .nm{letter-spacing:0}
+ .sidebar .account-nav-label{color:#606a78}
+}
+@media (max-width:899px){
+ .shell{background:#fff;grid-template-rows:calc(51px + env(safe-area-inset-top)) minmax(0,1fr) auto}
+ .shell .topbar,.shell.phone-mailboxes .topbar{background:#fff;border-bottom:1px solid #eeeff1;grid-template-columns:auto minmax(0,1fr);
+  column-gap:10px;padding:env(safe-area-inset-top) 12px 0 17px}
+ .shell.phone-mailboxes .topbar{border-bottom-color:#e5e6eb}
+ .topbar .topbrand{min-width:0}
+ .mobile-mailboxes-title{font-size:26px;font-weight:745;line-height:1.1;letter-spacing:-.045em}
+ .topbar .toolbar-controls,.reader-controls{gap:5px;min-width:0}
+ .toolbar-current{font-size:12px;line-height:1.2;font-weight:530;color:#555c67;max-width:min(57vw,360px)}
+ .reader-controls .toolbar-current{max-width:40vw}
+ .toolbar-more{position:relative;isolation:isolate;min-width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;color:#0c66c2}
+ .toolbar-more::before{content:"";position:absolute;inset:7px;border-radius:50%;background:#f0f4fa;z-index:-1}
+ .toolbar-more:hover,.toolbar-more[aria-expanded="true"]{background:transparent}
+ .toolbar-more:hover::before,.toolbar-more[aria-expanded="true"]::before{background:#e2edfb}
+ .toolbar-more .ic{width:19px;height:19px}
+ .toolbar-more .more-label{display:none}
+ .topbar .mailboxes-back{font-size:14px}
+ #app.is-reading .readbar{padding-inline:11px;border-bottom-color:#eaebef;background:#fff}
+ .shell.phone-mailboxes .sidebar{background:#f5f5f8;padding:14px 14px 16px}
+ .shell.phone-mailboxes .folders{margin:0;gap:0}
+ .shell.phone-mailboxes .folders.simple-mailboxes,
+ .shell.phone-mailboxes .mailbox-group,
+ .shell.phone-mailboxes .unified-mailbox{border-radius:14px;background:#fff;box-shadow:0 0 0 1px rgba(44,48,59,.045)}
+ .shell.phone-mailboxes .mailbox-group,.shell.phone-mailboxes .simple-mailboxes{overflow:hidden}
+ .shell.phone-mailboxes .mailbox-group+.mailbox-group{margin-top:8px}
+ .shell.phone-mailboxes .folders .folder{column-gap:12px;min-height:47px;font-size:15px;padding:9px 13px;border-radius:0;color:#252933}
+ .shell.phone-mailboxes .folders .unified-mailbox{border-radius:14px;font-weight:640}
+ .shell.phone-mailboxes .folders .folder.on{background:transparent;color:#0a5fb9;font-weight:650}
+ .shell.phone-mailboxes .folders .folder:hover{background:#f7f8fb}
+ .shell.phone-mailboxes .folders .folder:active{background:#edf2fa}
+ .shell.phone-mailboxes .folders .folder .ic{width:19px;height:19px;color:#116dcc}
+ .shell.phone-mailboxes .folders .member-entry{font-size:14px;font-weight:680;color:#272d36;min-height:47px}
+ .shell.phone-mailboxes .folders .member-entry>.branch-arrow{width:13px;height:13px;color:#747b87}
+ .shell.phone-mailboxes .account-nav-label{padding:15px 12px 6px;color:#555c67;font-size:12px;font-weight:650}
+ .shell.phone-mailboxes .is-single .account-nav-label{display:none}
+ .shell.phone-mailboxes .is-single .member-entry .member-address{display:none}
+ .shell.phone-mailboxes .is-single .member-entry .member-short-label{display:block}
+ .shell.phone-mailboxes .mailbox-children{padding:0}
+ .shell.phone-mailboxes .mailbox-children>.folder{padding-inline-start:13px}
+ .shell.phone-mailboxes .mailbox-children>.folder,
+ .shell.phone-mailboxes .simple-mailboxes>.folder+.folder{position:relative}
+ .shell.phone-mailboxes .mailbox-children>.folder::before,
+ .shell.phone-mailboxes .simple-mailboxes>.folder+.folder::before{content:"";position:absolute;inset:0 0 auto 44px;border-top:1px solid #eceef1;pointer-events:none}
+ .shell.phone-mailboxes .folder .badge{color:#626c79;font-size:13px;font-variant-numeric:tabular-nums}
+ .shell.phone-mailboxes .folder.on .badge{color:inherit}
+ .mail-more-head{background:#fff}
+ .phone-toolbar{justify-content:flex-end;border-top-color:#eaebef;background:#fff;min-height:49px;padding:2px 14px}
+ .phone-toolbar button{min-width:44px;min-height:44px;font-size:14px;color:#0866c5;border-radius:12px;padding-inline:9px}
+ .phone-toolbar button:hover{background:#f1f5fb}
+ .phone-toolbar button .ic{width:19px;height:19px}
+}
 </style></head><body>
 <div id="app"></div>
 <script>
@@ -638,6 +706,11 @@ const ICONS={
  x:'<path d="M18 6 6 18M6 6l12 12"/>',
  restore:'<path d="M3 12a9 9 0 1 0 2.6-6.4"/><path d="M3 3v6h6"/>',
  unread:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+ folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+ archive:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9m-10 4h6"/>',
+ junk:'<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8Z"/><path d="M12 7.8v4.6m0 3.4v.1"/>',
+ flagged:'<path d="M5 21V4m0 1c4-3 8 3 12 0v9c-4 3-8-3-12 0"/>',
+ account:'<rect x="4" y="7" width="16" height="13" rx="2"/><path d="M7 4h10M8 12h8m-8 4h5"/>',
  more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
  logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
  file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/>',
@@ -921,8 +994,6 @@ function phoneState(screen,mode="push"){
 function phoneShellState(){
  const shell=$(".shell");if(!shell)return;
  shell.classList.toggle("phone-mailboxes",phoneMailMedia.matches&&phoneMailboxes);
- const sub=shell.querySelector(".phone-toolbar-label");
- if(sub)sub.textContent=phoneMailboxes?"邮箱账户":allInbox?"只读预览":"";
 }
 function showPhoneMailboxes(moveHistory=true){
  if(!phoneMailMedia.matches)return;
@@ -1136,7 +1207,7 @@ function shell(){closeMoreMail(false);++listEpoch;++detailEpoch;app.classList.re
    <h1 class="mobile-mailboxes-title">信箱</h1><div class="mark">${ic("mail")}</div><span class="app-label">Openaige 邮箱</span>
   </div>
   <div class="toolbar-controls"><span class="toolbar-current"></span>
-   <button type="button" class="toolbar-more" id="mailMoreTrigger" onclick="openMoreMail(this)" aria-haspopup="dialog" aria-controls="mailMore" aria-expanded="false">${ic("more","ic sm")}更多</button></div>
+   <button type="button" class="toolbar-more" id="mailMoreTrigger" onclick="openMoreMail(this)" aria-haspopup="dialog" aria-controls="mailMore" aria-expanded="false" aria-label="更多" title="更多">${ic("more")}<span class="more-label">更多</span></button></div>
  </header>
  <aside class="sidebar" id="sidebar" aria-label="邮箱目录">
   <div class="side-brand"><div class="mark">${ic("mail")}</div><b>Openaige 邮箱</b></div>
@@ -1169,11 +1240,11 @@ function shell(){closeMoreMail(false);++listEpoch;++detailEpoch;app.classList.re
   <section class="detailpane" id="detailPane" aria-label="阅读邮件">
    <header class="readbar"><button type="button" class="back" id="readBack" onclick="backMailList()">${ic("back")}<span class="read-back-label"></span></button>
     <div class="toolbar-controls reader-controls"><span class="toolbar-current"></span>
-     <button type="button" class="toolbar-more" id="readerMoreTrigger" onclick="openMoreMail(this)" aria-haspopup="dialog" aria-controls="mailMore" aria-expanded="false">${ic("more","ic sm")}更多</button></div></header>
+     <button type="button" class="toolbar-more" id="readerMoreTrigger" onclick="openMoreMail(this)" aria-haspopup="dialog" aria-controls="mailMore" aria-expanded="false" aria-label="更多" title="更多">${ic("more")}<span class="more-label">更多</span></button></div></header>
    <div class="detail-scroll" id="detailScroll"></div><div class="phone-reader-tools" id="phoneReadActions"></div>
   </section>
  </main>
- <footer class="phone-toolbar" aria-label="邮件操作"><span class="phone-toolbar-label"></span>
+ <footer class="phone-toolbar" aria-label="邮件操作">
   <button type="button" onclick="compose()" aria-label="写信">${ic("compose","ic sm")}写信</button></footer>
  </div>
  <button class="fab" type="button" onclick="compose()" aria-label="写信">${ic("compose")}</button>`;
@@ -1188,7 +1259,7 @@ const fixedFolderKey=k=>typeof k==="string"&&FOLDERS.some(([id])=>id===k);
 const customFolderKey=k=>typeof k==="string"&&/^f_[a-f0-9]{32}$/.test(k);
 const folderCatalogs=new Map();
 const folderRoles=new Set(["inbox","sent","drafts","trash","archive","junk","all","flagged","custom"]);
-const folderIcons={inbox:"inbox",sent:"sent",drafts:"draft",trash:"trash",archive:"archive",junk:"mail",all:"inbox",flagged:"mail",custom:"folder"};
+const folderIcons={inbox:"inbox",sent:"sent",drafts:"draft",trash:"trash",archive:"archive",junk:"junk",all:"inbox",flagged:"flagged",custom:"folder"};
 const standardFolders=()=>FOLDERS.map(([key,name,icon])=>({key,name,role:key,icon}));
 function availableFolder(member,key){
  if(fixedFolderKey(key))return !member||!!memberAccount(member);
@@ -1243,6 +1314,7 @@ function renderFolders(){
  const all=allInbox,sidebar=$("#sidebar"),oldTop=sidebar?.scrollTop||0,focused=el.contains(document.activeElement)?document.activeElement:null;
  const priorMember=focused?.dataset.mailboxMember,priorFolder=focused?.dataset.mailboxFolder,
   priorFolderMember=focused?.dataset.folderMember,priorLoad=focused?.dataset.folderCatalog;
+ el.classList.toggle("simple-mailboxes",!mailWorkspace);
  const lookup=new Map();
  const folders=(member,entries)=>entries.map(({key,icon,name})=>{
   const selected=!all&&activeMember===member&&folder===key;
@@ -1263,12 +1335,12 @@ function renderFolders(){
   })();
   return `<div class="mailbox-group">
    <button type="button" class="folder member-entry" data-mailbox-member="${m.id}" aria-expanded="${open}" aria-controls="g-${m.id}" title="${esc(m.email)}">
-    ${ic("mail")}<span class="nm">${esc(m.email)}</span>${ic("back","ic sm branch-arrow")}</button>
+    ${ic("account")}<span class="nm member-address">${esc(m.email)}</span><span class="nm member-short-label">文件夹</span>${ic("back","ic sm branch-arrow")}</button>
    <div class="mailbox-children" id="g-${m.id}" ${open?"":"hidden"}>${content}</div></div>`
  };
  if(mailWorkspace){
-  el.innerHTML=`<div class="account-nav">
-   ${mailWorkspace.members.length>1?`<button type="button" class="folder ${all?"on":""}" ${all?'aria-current="true"':""} onclick="inboxAll()">${ic("inbox")}<span class="nm">所有收件箱</span></button>`:""}
+  el.innerHTML=`<div class="account-nav${mailWorkspace.members.length===1?" is-single":""}">
+   ${mailWorkspace.members.length>1?`<button type="button" class="folder unified-mailbox ${all?"on":""}" ${all?'aria-current="true"':""} onclick="inboxAll()">${ic("inbox")}<span class="nm">所有收件箱</span></button>`:""}
    <div class="account-nav-label">邮箱账户</div>${mailWorkspace.members.map(group).join("")}</div>`
  }else el.innerHTML=folders("",standardFolders());
  let restore;
