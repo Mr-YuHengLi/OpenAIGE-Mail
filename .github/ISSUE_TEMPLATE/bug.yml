@@ -1,0 +1,46 @@
+name: 报告使用问题
+description: 报告界面、安装或已支持功能的行为差异。涉及安全或隐私请走私下通道。
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        此表单完全公开。不要贴真实邮件、发件人/收件人、附件、完整日志、后台地址、数据库或配置文件。
+        不要提供邮箱密码、应用授权码、验证码、私钥、会话 Cookie、OAuth 令牌或 HTTP Authorization 头。
+        如涉及越权、凭据或他人数据，请**停止填写此表**，先读 [安全报告说明](https://github.com/Mr-YuHengLi/OpenAIGE-Mail/security/policy)。
+  - type: input
+    id: build
+    attributes:
+      label: 版本或提交号
+      placeholder: "例如：git rev-parse --short HEAD 的结果"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 使用环境
+      description: 系统、Python、浏览器版本；可选填服务商类型，不要填邮箱地址。
+      placeholder: "例如：Ubuntu 24.04 / Python 3.12 / iOS Safari / 网易 163"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 如何看到这个问题？
+      description: 仅用假账号别名和虚构邮件描述普通使用步骤，不要测试他人账号或服务器。
+    validations:
+      required: true
+  - type: textarea
+    id: difference
+    attributes:
+      label: 预期与实际结果
+      placeholder: "预期：…；实际：…（可填写去敏的简短错误码）"
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 隐私检查
+      options:
+        - label: 已去除真实邮件、个人信息、密码、令牌和其他凭据。
+          required: true

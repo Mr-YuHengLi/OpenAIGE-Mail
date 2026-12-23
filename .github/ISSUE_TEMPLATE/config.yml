@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 安全或隐私问题（请勿公开细节）
+    url: https://github.com/Mr-YuHengLi/OpenAIGE-Mail/security/policy
+    about: 查看仓库的私下反馈方式，以及联系入口不可用时该怎么做。
