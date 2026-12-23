@@ -615,11 +615,11 @@ button.top-account:hover{background:var(--hover)}
 
 .mail-scope-label{display:none!important}
 /* Lightweight mailbox navigation: restrained color, no duplicated mobile identity. */
+.simple-mailboxes>.folder .folder-caption{white-space:normal;overflow-wrap:anywhere;min-width:0;line-height:1.35;text-align:left;flex:1}
 .toolbar-more{border:0;background:transparent;color:#075fbf;min-height:42px;padding-inline:10px}
 .toolbar-more:hover,.toolbar-more[aria-expanded="true"]{background:#edf2fa}
 .toolbar-more .ic{width:19px;height:19px}
 .toolbar-more:focus-visible,.phone-toolbar button:focus-visible,#folders button:focus-visible{outline:2px solid #0071e3;outline-offset:-2px}
-.account-nav .member-short-label{display:none}
 .folder .ic{color:#116dcc}
 .account-nav .member-entry>.branch-arrow{color:#737985}
 .account-nav .folder.on,.folder.on{color:#0a5fb9;background:#eaf2fe}
@@ -632,9 +632,10 @@ button.top-account:hover{background:var(--hover)}
  .sidebar .account-nav-label{color:#606a78}
 }
 @media (max-width:899px){
- .shell{background:#fff;grid-template-rows:calc(51px + env(safe-area-inset-top)) minmax(0,1fr) auto}
+ .shell{--mail-gutter:16px;--mail-toolbar-height:52px;background:#fff;
+  grid-template-rows:calc(var(--mail-toolbar-height) + env(safe-area-inset-top)) minmax(0,1fr) auto}
  .shell .topbar,.shell.phone-mailboxes .topbar{background:#fff;border-bottom:1px solid #eeeff1;grid-template-columns:auto minmax(0,1fr);
-  column-gap:10px;padding:env(safe-area-inset-top) 12px 0 17px}
+  column-gap:9px;padding:env(safe-area-inset-top) calc(var(--mail-gutter) - 4px) 0 var(--mail-gutter)}
  .shell.phone-mailboxes .topbar{border-bottom-color:#e5e6eb}
  .topbar .topbrand{min-width:0}
  .mobile-mailboxes-title{font-size:26px;font-weight:745;line-height:1.1;letter-spacing:-.045em}
@@ -648,28 +649,25 @@ button.top-account:hover{background:var(--hover)}
  .toolbar-more .ic{width:19px;height:19px}
  .toolbar-more .more-label{display:none}
  .topbar .mailboxes-back{font-size:14px}
- #app.is-reading .readbar{padding-inline:11px;border-bottom-color:#eaebef;background:#fff}
- .shell.phone-mailboxes .sidebar{background:#f5f5f8;padding:14px 14px 16px}
+ #app.is-reading .readbar{padding-inline:var(--mail-gutter) calc(var(--mail-gutter) - 4px);border-bottom-color:#eaebef;background:#fff}
+ .shell .list-head{padding-inline:var(--mail-gutter)}
+ .shell.phone-mailboxes .sidebar{background:#f7f7f9;padding:12px var(--mail-gutter) var(--mail-gutter)}
  .shell.phone-mailboxes .folders{margin:0;gap:0}
  .shell.phone-mailboxes .folders.simple-mailboxes,
  .shell.phone-mailboxes .mailbox-group,
  .shell.phone-mailboxes .unified-mailbox{border-radius:14px;background:#fff;box-shadow:0 0 0 1px rgba(44,48,59,.045)}
  .shell.phone-mailboxes .mailbox-group,.shell.phone-mailboxes .simple-mailboxes{overflow:hidden}
  .shell.phone-mailboxes .mailbox-group+.mailbox-group{margin-top:8px}
- .shell.phone-mailboxes .folders .folder{column-gap:12px;min-height:47px;font-size:15px;padding:9px 13px;border-radius:0;color:#252933}
+ .shell.phone-mailboxes .folders .folder{column-gap:11px;min-height:49px;font-size:15px;padding:9px 12px;border-radius:0;color:#252933}
  .shell.phone-mailboxes .folders .unified-mailbox{border-radius:14px;font-weight:640}
  .shell.phone-mailboxes .folders .folder.on{background:transparent;color:#0a5fb9;font-weight:650}
  .shell.phone-mailboxes .folders .folder:hover{background:#f7f8fb}
  .shell.phone-mailboxes .folders .folder:active{background:#edf2fa}
  .shell.phone-mailboxes .folders .folder .ic{width:19px;height:19px;color:#116dcc}
- .shell.phone-mailboxes .folders .member-entry{font-size:14px;font-weight:680;color:#272d36;min-height:47px}
+ .shell.phone-mailboxes .folders .member-entry{font-size:14px;font-weight:680;color:#272d36}
  .shell.phone-mailboxes .folders .member-entry>.branch-arrow{width:13px;height:13px;color:#747b87}
  .shell.phone-mailboxes .account-nav-label{padding:15px 12px 6px;color:#555c67;font-size:12px;font-weight:650}
- .shell.phone-mailboxes .is-single .account-nav-label{display:none}
- .shell.phone-mailboxes .is-single .member-entry .member-address{display:none}
- .shell.phone-mailboxes .is-single .member-entry .member-short-label{display:block}
  .shell.phone-mailboxes .mailbox-children{padding:0}
- .shell.phone-mailboxes .mailbox-children>.folder{padding-inline-start:13px}
  .shell.phone-mailboxes .mailbox-children>.folder,
  .shell.phone-mailboxes .simple-mailboxes>.folder+.folder{position:relative}
  .shell.phone-mailboxes .mailbox-children>.folder::before,
@@ -677,7 +675,7 @@ button.top-account:hover{background:var(--hover)}
  .shell.phone-mailboxes .folder .badge{color:#626c79;font-size:13px;font-variant-numeric:tabular-nums}
  .shell.phone-mailboxes .folder.on .badge{color:inherit}
  .mail-more-head{background:#fff}
- .phone-toolbar{justify-content:flex-end;border-top-color:#eaebef;background:#fff;min-height:49px;padding:2px 14px}
+ .phone-toolbar{justify-content:flex-end;border-top-color:#eaebef;background:#fff;min-height:var(--mail-toolbar-height);padding:3px var(--mail-gutter)}
  .phone-toolbar button{min-width:44px;min-height:44px;font-size:14px;color:#0866c5;border-radius:12px;padding-inline:9px}
  .phone-toolbar button:hover{background:#f1f5fb}
  .phone-toolbar button .ic{width:19px;height:19px}
@@ -922,6 +920,7 @@ function installWorkspace(d,wanted=activeMember){
  const picked=memberAccount(wanted)||next.members[0];
  activeMember=picked?.id||"";me=picked?.email||null;
  if(next.members.length<2)allInbox=false;
+ if(next.members.length===1)expandedMailboxes.add(activeMember);
  return true
 }
 function resetScope(f="inbox"){
@@ -994,6 +993,7 @@ function phoneState(screen,mode="push"){
 function phoneShellState(){
  const shell=$(".shell");if(!shell)return;
  shell.classList.toggle("phone-mailboxes",phoneMailMedia.matches&&phoneMailboxes);
+ loadVisibleSingleDirectory();
 }
 function showPhoneMailboxes(moveHistory=true){
  if(!phoneMailMedia.matches)return;
@@ -1254,7 +1254,17 @@ function shell(){closeMoreMail(false);++listEpoch;++detailEpoch;app.classList.re
  form.onsubmit=e=>{e.preventDefault();doSearch()};
  form.classList.toggle("has",!!query)
 }
-/* Directory discovery is on demand and scoped to one connected mailbox. */
+/* Directory discovery is scoped to one mailbox; single-account folders do not need a disclosure step. */
+function singleDirectoryMember(){return mailWorkspace?.members.length===1?mailWorkspace.members[0].id:""}
+function loadVisibleSingleDirectory(){
+ const member=singleDirectoryMember(),csrf=mailWorkspace?.csrf;
+ const sidebarVisible=()=>!phoneMailMedia.matches||phoneMailboxes;
+ if(!member||!sidebarVisible()||folderCatalogs.has(member))return;
+ queueMicrotask(()=>{
+  if(member===singleDirectoryMember()&&csrf===mailWorkspace?.csrf&&sidebarVisible()&&!folderCatalogs.has(member))
+   loadFolderCatalog(member)
+ })
+}
 const fixedFolderKey=k=>typeof k==="string"&&FOLDERS.some(([id])=>id===k);
 const customFolderKey=k=>typeof k==="string"&&/^f_[a-f0-9]{32}$/.test(k);
 const folderCatalogs=new Map();
@@ -1314,7 +1324,8 @@ function renderFolders(){
  const all=allInbox,sidebar=$("#sidebar"),oldTop=sidebar?.scrollTop||0,focused=el.contains(document.activeElement)?document.activeElement:null;
  const priorMember=focused?.dataset.mailboxMember,priorFolder=focused?.dataset.mailboxFolder,
   priorFolderMember=focused?.dataset.folderMember,priorLoad=focused?.dataset.folderCatalog;
- el.classList.toggle("simple-mailboxes",!mailWorkspace);
+ const single=singleDirectoryMember();
+ el.classList.toggle("simple-mailboxes",!mailWorkspace||!!single);
  const lookup=new Map();
  const folders=(member,entries)=>entries.map(({key,icon,name})=>{
   const selected=!all&&activeMember===member&&folder===key;
@@ -1323,23 +1334,25 @@ function renderFolders(){
    data-mailbox-folder="${key}" data-folder-member="${member}">${ic(icon)}<span class="nm folder-caption"></span>
    ${key==="inbox"&&!all&&member===activeMember&&unread?`<span class="badge" aria-label="${unread} 封未读">${unread>99?"99+":unread}</span>`:""}</button>`
  }).join("");
- const group=(m)=>{
-  const open=expandedMailboxes.has(m.id),cat=folderCatalogs.get(m.id);
-  const content=(()=>{
-   if(!open)return"";
-   if(cat?.state==="loading")return folders(m.id,cat.items)+`<p class="folder-fetch-note" role="status">正在读取信箱…</p>`;
-   if(cat?.state==="error")return `<p class="folder-fetch-note">暂时无法读取这个邮箱的信箱。</p><button type="button" class="folder-fetch" data-folder-catalog="${m.id}">重试读取信箱</button>`;
-   if(cat?.state==="ready")return cat.items.length?folders(m.id,cat.items):`<p class="folder-fetch-note">没有可访问的信箱。</p>`;
-   if(cat?.state==="legacy")return folders(m.id,cat.items);
-   return folders(m.id,standardFolders())+`<button type="button" class="folder-fetch" data-folder-catalog="${m.id}">查看全部信箱</button>`
-  })();
+ const folderContents=(member,automatic=false)=>{
+  const cat=folderCatalogs.get(member);
+  if(!cat)return folders(member,standardFolders())+(automatic?"":`<button type="button" class="folder-fetch" data-folder-catalog="${member}">查看全部信箱</button>`);
+  const retained=automatic&&!cat.items.length?standardFolders():cat.items;
+  if(cat.state==="loading")return folders(member,retained)+`<p class="folder-fetch-note" role="status">正在读取信箱…</p>`;
+  if(cat.state==="error")return (automatic?folders(member,retained):"")+`<p class="folder-fetch-note">暂时无法读取这个邮箱的信箱。</p><button type="button" class="folder-fetch" data-folder-catalog="${member}">重试读取信箱</button>`;
+  if(cat.state==="ready"&&!cat.items.length)return `<p class="folder-fetch-note">没有可访问的信箱。</p>`;
+  return folders(member,cat.items)
+ };
+ const group=m=>{
+  const open=expandedMailboxes.has(m.id);
   return `<div class="mailbox-group">
    <button type="button" class="folder member-entry" data-mailbox-member="${m.id}" aria-expanded="${open}" aria-controls="g-${m.id}" title="${esc(m.email)}">
-    ${ic("account")}<span class="nm member-address">${esc(m.email)}</span><span class="nm member-short-label">文件夹</span>${ic("back","ic sm branch-arrow")}</button>
-   <div class="mailbox-children" id="g-${m.id}" ${open?"":"hidden"}>${content}</div></div>`
+    ${ic("account")}<span class="nm member-address">${esc(m.email)}</span>${ic("back","ic sm branch-arrow")}</button>
+   <div class="mailbox-children" id="g-${m.id}" ${open?"":"hidden"}>${open?folderContents(m.id):""}</div></div>`
  };
- if(mailWorkspace){
-  el.innerHTML=`<div class="account-nav${mailWorkspace.members.length===1?" is-single":""}">
+ if(single)el.innerHTML=folderContents(single,true);
+ else if(mailWorkspace){
+  el.innerHTML=`<div class="account-nav">
    ${mailWorkspace.members.length>1?`<button type="button" class="folder unified-mailbox ${all?"on":""}" ${all?'aria-current="true"':""} onclick="inboxAll()">${ic("inbox")}<span class="nm">所有收件箱</span></button>`:""}
    <div class="account-nav-label">邮箱账户</div>${mailWorkspace.members.map(group).join("")}</div>`
  }else el.innerHTML=folders("",standardFolders());
@@ -1369,6 +1382,7 @@ function renderFolders(){
  });
  if(sidebar)sidebar.scrollTop=oldTop;
  restore?.focus({preventScroll:true});
+ loadVisibleSingleDirectory();
  const title=$("#folderTitle"),back=$("#readBack"),label=all?"所有收件箱":folderLabel(folder);
  if(title){title.textContent=label;title.title=label}
  if(back){back.title=label;const t=back.querySelector(".read-back-label");if(t)t.textContent=label}
