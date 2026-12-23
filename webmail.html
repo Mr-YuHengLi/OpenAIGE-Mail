@@ -680,6 +680,199 @@ button.top-account:hover{background:var(--hover)}
  .phone-toolbar button:hover{background:#f1f5fb}
  .phone-toolbar button .ic{width:19px;height:19px}
 }
+/* Mail visual language: paper, ink and one action color. All request behavior is unchanged. */
+:root{
+ --mail-paper:#fff;--mail-rail:#f6f7f9;--mail-ink:#20252d;--mail-secondary:#626975;--mail-lower:#747c89;
+ --mail-hair:#e9ebef;--mail-link:#0764c6;--mail-hover:#f2f6fc;--mail-pick:#eaf3ff;
+ --mail-1:8px;--mail-2:12px;--mail-3:16px;--mail-4:20px;--mail-5:24px;
+ --mail-shadow:0 12px 38px rgba(34,43,62,.12),0 2px 5px rgba(34,43,62,.045)
+}
+body{color:var(--mail-ink);line-height:1.45}
+.shell{background:var(--mail-rail)}
+.app-label{font-size:18px;font-weight:700;letter-spacing:-.025em}
+.topbrand .mark{background:#e8effa;color:var(--mail-link);border-radius:10px}
+.toolbar-current{color:#424955;font-size:13px;font-weight:620}
+.toolbar-more{font-size:13px;font-weight:640;color:var(--mail-link)}
+.workspace{background:var(--mail-paper);border-color:var(--mail-hair);border-radius:14px}
+.workspace .listpane,.workspace .detailpane,.rows,.readbar,.sheet,.mail-more,.account-sheet{background:var(--mail-paper)}
+.list-head,.readbar,.sheet-head,.sheet-foot,.account-sheet-head,.account-sheet-entry,.mail-more-group+.mail-more-group{border-color:var(--mail-hair)}
+.list-title h2{font-size:23px;line-height:1.2;letter-spacing:-.032em;font-weight:710;color:var(--mail-ink)}
+.list-title .count{color:var(--mail-secondary);font-size:12.5px;font-weight:520}
+.list-search .search{background:#f2f4f8;border-radius:11px;border:1px solid transparent}
+.list-search .search:focus-within{background:#fff;border-color:#8eb3ea;box-shadow:none}
+.folder .ic,.folder.on .ic{color:var(--mail-link)}
+.folder.on,.account-nav .folder.on{background:var(--mail-pick);color:#125fae}
+.account-nav-label,.folder-fetch-note{color:var(--mail-secondary)}
+.row{border-color:var(--mail-hair);background:var(--mail-paper);color:var(--mail-ink);min-height:54px}
+.row.unread,.row.read{background:var(--mail-paper)}
+.row:hover,.row.unread:hover{background:var(--mail-hover)}
+.row.active,.row.picked{background:var(--mail-pick)}
+.row .row-open{min-height:53px}
+.row .who{font-size:14px;color:var(--mail-ink);font-weight:560}
+.row.unread .who,.row.unread .subj{font-weight:700}
+.row .subj{font-size:14px;font-weight:620}
+.row .snip,.row .date,.row-owner{color:var(--mail-secondary)}
+.row .snip{font-size:13px}
+.row .date{font-variant-numeric:tabular-nums}
+.row .udot{width:6px;height:6px;background:var(--mail-link)}
+.row .date .ic{color:var(--mail-lower)}
+.preview-sep{color:#8b94a1}
+.pager{border-color:var(--mail-hair);color:var(--mail-secondary)}
+.pager button,.search-stop,.folder-fetch,.history-info button{color:var(--mail-link)}
+.empty{padding:64px 20px;color:var(--mail-secondary)}
+.empty .ic{width:38px;height:38px;color:#91a6bf}
+.readbar .back{color:var(--mail-link)}
+.detail{max-width:830px;padding:38px 47px 62px}
+.detail>h1{font-size:31px;line-height:1.22;font-weight:710;letter-spacing:-.038em;margin-bottom:23px;color:var(--mail-ink)}
+.sender{border-color:var(--mail-hair);padding-bottom:17px;margin-bottom:25px;column-gap:11px}
+.detail .sender .avatar{width:40px;height:40px;font-size:16px;border-radius:50%;background:#edf2fa!important;color:#345f90}
+.sender .from{font-weight:680;color:var(--mail-ink)}
+.sender .meta,.sender .when,.mail-owner{color:var(--mail-secondary);font-size:12.5px}
+.mail-owner{font-weight:520;margin-top:3px}
+.mbody{font-size:16px;line-height:1.68;color:var(--mail-ink)}
+.mbody :where(a){color:var(--mail-link)}
+.attach{background:#fff;border-color:var(--mail-hair);border-radius:11px;color:var(--mail-ink)}
+.attach .ic{color:var(--mail-link)}
+.attach .sz{color:var(--mail-secondary)}
+.act-btn{background:#eef4fc;border:0;color:var(--mail-link);border-radius:11px;font-weight:650;padding-inline:13px}
+.act-btn:hover{background:#e2edfa;color:#0757ae}
+.overlay,.mail-more::backdrop,.account-sheet::backdrop{background:rgba(26,37,58,.20)}
+.sheet,.mail-more,.account-sheet{box-shadow:var(--mail-shadow)}
+.sheet-head,.account-sheet-head,.mail-more-head{background:var(--mail-paper)}
+.sheet-head b,.account-sheet h2,.mail-more-head h2{color:var(--mail-ink);font-size:18px;font-weight:710;letter-spacing:-.024em}
+.sheet-head .cancel{color:var(--mail-link);font-weight:600}
+.sheet-head .send{color:#fff;background:#0968cb;border-radius:12px;font-size:14px;font-weight:670}
+.sheet-head .send:hover{background:#0959b3}
+.cfield{border-color:var(--mail-hair);min-height:45px}
+.cfield label{color:var(--mail-secondary);font-size:14px}
+.cfield input,.from-select,.cbody textarea{color:var(--mail-ink)}
+.cfield input::placeholder,.cbody textarea::placeholder{color:var(--mail-lower)}
+.foot-btn{color:var(--mail-link);font-weight:550}
+.mail-more-item{color:var(--mail-ink)}
+.mail-more-item .ic{color:var(--mail-link)}
+.mail-more-item.danger,.mail-more-item.danger .ic{color:var(--danger)}
+.mail-more-group h3{color:var(--mail-secondary);font-size:12px;font-weight:660;letter-spacing:0}
+.mail-more-head .icon-btn,.account-sheet-head .icon-btn{color:#485464}
+.mail-more-head .icon-btn:hover,.account-sheet-head .icon-btn:hover{background:var(--mail-hover)}
+@media(min-width:900px){
+ .shell{grid-template-rows:62px minmax(0,1fr);grid-template-columns:228px minmax(0,1fr);gap:0 12px;padding-inline:15px}
+ .topbrand{padding-inline:8px}
+ .sidebar{padding:10px 1px 6px}
+ .sidebar .compose-btn{border-radius:12px;background:#e9f1fd;color:#145ba5;min-height:43px;margin:2px 5px 20px;padding-inline:17px;min-width:107px}
+ .sidebar .compose-btn:hover{background:#deecfc}
+ .sidebar .folder{min-height:38px;font-size:14px;font-weight:550;gap:9px}
+ .sidebar .folder.on{font-weight:650}
+ .sidebar .member-entry{min-height:40px;font-weight:650}
+ .sidebar .mailbox-children .folder{font-size:13px;min-height:35px}
+ .sidebar .folder .ic{width:17px;height:17px}
+ .sidebar .member-entry>.branch-arrow{width:13px;height:13px}
+ .workspace .list-head{padding-inline:22px}
+ .list-title{height:61px}
+ .row{padding-inline:13px}
+ .row .row-open{padding-inline:9px}
+ .readbar{min-height:53px}
+ .overlay{align-items:center;justify-content:center;padding:24px}
+ .sheet{height:min(630px,calc(var(--compose-vh,100dvh) - 48px));max-width:670px;border-radius:17px}
+ .sheet-head,.sheet-foot{padding-inline:20px}
+ .cfields,.cbody{padding-inline:24px}
+ .mail-more{inset:59px 15px auto auto;border-color:var(--mail-hair);border-radius:15px}
+}
+@media(max-width:899px){
+ .shell{position:relative;--mail-gutter:20px;--mail-toolbar-height:51px;background:var(--mail-paper);
+  grid-template-rows:calc(51px + env(safe-area-inset-top)) minmax(0,1fr);grid-template-areas:"top" "main"}
+ .shell.phone-mailboxes{grid-template-rows:calc(69px + env(safe-area-inset-top)) minmax(0,1fr)}
+ .shell .topbar,.shell.phone-mailboxes .topbar{padding-inline:var(--mail-gutter) max(12px,calc(var(--mail-gutter) - 7px));
+  border-bottom-color:var(--mail-hair);column-gap:8px;background:var(--mail-paper)}
+ .shell.phone-mailboxes .topbar{border-bottom:0;align-items:end;padding-bottom:7px}
+ .shell.phone-mailboxes .topbrand{min-height:45px}
+ .mobile-mailboxes-title{font-size:32px;font-weight:730;line-height:1.1;letter-spacing:-.055em;color:var(--mail-ink)}
+ .topbar .toolbar-controls,.reader-controls{gap:4px}
+ .toolbar-current{font-size:13px;font-weight:610;max-width:min(52vw,390px)}
+ .toolbar-more{color:var(--mail-link)}
+ .toolbar-more::before{background:#f2f5fa;inset:7px}
+ .toolbar-more[aria-expanded="true"]::before{background:#e7effb}
+ .shell.phone-mailboxes .sidebar{background:var(--mail-paper);padding:3px var(--mail-gutter) calc(77px + env(safe-area-inset-bottom));scroll-padding-bottom:75px}
+ .shell.phone-mailboxes .folders.simple-mailboxes,.shell.phone-mailboxes .mailbox-group,
+ .shell.phone-mailboxes .folders .unified-mailbox{box-shadow:none;background:var(--mail-paper);border-radius:0;overflow:visible}
+ .shell.phone-mailboxes .folders .folder{column-gap:12px;min-height:47px;padding:9px 1px;font-size:15.5px;color:var(--mail-ink)}
+ .shell.phone-mailboxes .folders .folder .ic{width:20px;height:20px;color:var(--mail-link)}
+ .shell.phone-mailboxes .folders .folder[data-mailbox-folder="inbox"],.shell.phone-mailboxes .folders .unified-mailbox{min-height:54px;font-weight:665;font-size:16.5px}
+ .shell.phone-mailboxes .folders .folder.on{background:transparent;color:var(--mail-link);font-weight:675}
+ .shell.phone-mailboxes .folders .folder:hover{background:transparent}
+ .shell.phone-mailboxes .folders .folder:active{background:var(--mail-hover)}
+ .shell.phone-mailboxes .folder .badge{color:var(--mail-secondary);font-size:12.5px;font-weight:560;padding-inline-end:2px}
+ .shell.phone-mailboxes .mailbox-children>.folder::before,.shell.phone-mailboxes .simple-mailboxes>.folder+.folder::before{
+  inset-inline-start:33px;border-color:var(--mail-hair)
+ }
+ .shell.phone-mailboxes .folders .member-entry{min-height:50px;font-size:14px;font-weight:650}
+ .shell.phone-mailboxes .folders .member-entry>.branch-arrow{width:13px;height:13px;color:var(--mail-lower)}
+ .shell.phone-mailboxes .mailbox-group+.mailbox-group{margin-top:0;border-top:1px solid var(--mail-hair)}
+ .shell.phone-mailboxes .account-nav-label{padding:15px 1px 3px;border-top:1px solid var(--mail-hair);color:var(--mail-secondary);font-weight:620}
+ .shell.phone-mailboxes .folder-fetch,.shell.phone-mailboxes .folder-fetch-note{padding-inline:1px}
+ .shell .list-head{padding:0 var(--mail-gutter)}
+ .list-title{height:62px;gap:10px}
+ .list-title h2{font-size:26px;font-weight:710;letter-spacing:-.04em}
+ .list-title .count{font-size:12px}
+ .list-search{margin-inline:0;margin-bottom:9px}
+ .shell .rows{padding-bottom:75px;scroll-padding-bottom:75px}
+ .row,.row.row-all{padding-inline:var(--mail-gutter);min-height:0}
+ .row .row-open{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:3px 7px;min-height:0;padding:11px 0;text-align:left}
+ .row .subjects{padding-inline-start:13px}
+ .row .who{font-size:15.5px}
+ .row .subj{font-size:14.5px}
+ .row .snip{font-size:13px;line-height:1.42;margin-top:1px}
+ .row .date,.row-owner{font-size:11.5px}
+ .preview-sep{display:none}
+ .row .row-who .udot{flex:none}
+ .workspace.is-selecting .row{padding-inline-start:7px}
+ .row .sel-btn{width:37px;min-width:37px}
+ .pager{min-height:54px;padding-inline:12px 102px;gap:8px;justify-content:flex-start}
+ .pager button{padding-inline:6px;min-width:44px;min-height:44px}
+ #app .phone-toolbar{display:flex;position:absolute;inset:auto max(15px,env(safe-area-inset-right)) calc(11px + env(safe-area-inset-bottom)) auto;
+  z-index:8;min-height:0;padding:0;border:0;background:none}
+ #app.is-reading .phone-toolbar{display:none}
+ .phone-toolbar button{min-height:44px;min-width:44px;border-radius:15px;gap:7px;padding:0 14px;
+  background:#f0f6ff;color:#095fae;border:1px solid #e0edfc;
+  box-shadow:0 2px 7px rgba(29,76,130,.08);font-weight:660}
+ .phone-toolbar button:hover,.phone-toolbar button:active{background:#e7f1ff}
+ #app.is-reading .readbar{padding-inline:var(--mail-gutter) max(12px,calc(var(--mail-gutter) - 7px));border-color:var(--mail-hair)}
+ #app.is-reading .readbar .back{padding-inline:0 4px;min-height:44px}
+ .detail{padding:21px var(--mail-gutter) max(27px,env(safe-area-inset-bottom))}
+ .detail>h1{font-size:26px;line-height:1.25;margin-bottom:18px}
+ .detail .sender .avatar{width:37px;height:37px;font-size:15px}
+ .sender{padding-bottom:16px;margin-bottom:21px}
+ .sender .meta,.sender .when,.mail-owner{font-size:12px}
+ .attachs{margin-top:20px}
+ .phone-reader-tools{padding:4px var(--mail-gutter) 6px;background:#fff;border-color:var(--mail-hair)}
+ .phone-reader-tools .act-btn{min-height:44px}
+ .sheet{box-shadow:none}
+ .sheet-head{display:grid;grid-template-columns:70px minmax(0,1fr) 70px;gap:3px;
+  min-height:58px;padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
+ .sheet-head b{text-align:center;font-size:17px;line-height:1.2}
+ .sheet-head .cancel,.sheet-head .send{min-height:44px;justify-content:center;padding:3px 6px}
+ .sheet-head .cancel{text-align:left}
+ .cfields,.cbody{padding-inline:max(18px,env(safe-area-inset-left)) max(18px,env(safe-area-inset-right))}
+ .cfield{min-height:44px}
+ .cbody{padding-block:15px}
+ .sheet-foot{padding-inline:max(13px,env(safe-area-inset-left)) max(13px,env(safe-area-inset-right))}
+ .sheet-foot .foot-btn{min-height:44px}
+ .mail-more,.account-sheet{
+  inset:auto max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+  width:auto;max-height:min(81dvh,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 25px));
+  border-radius:19px;padding-bottom:3px
+ }
+ .mail-more-head{min-height:59px;padding:7px 15px}
+ .mail-more-head .icon-btn,.account-sheet-head .icon-btn{height:44px;width:44px}
+ .mail-more-body{padding:2px 8px 7px}
+ .mail-more-item{min-height:45px;font-size:15px}
+}
+@media(max-width:360px){
+ .shell{--mail-gutter:16px}
+ .mobile-mailboxes-title{font-size:30px}
+ .toolbar-current{font-size:12px;max-width:50vw}
+ .sheet-head{grid-template-columns:66px minmax(0,1fr) 66px}
+ .pager{padding-inline-end:92px}
+}
 </style></head><body>
 <div id="app"></div>
 <script>
@@ -1614,7 +1807,7 @@ function renderList(d,member,all){
     ${all||!fixedFolderKey(ref.folder)?"":`<button type="button" class="sel-btn" data-select-mail="${esc(ref.key)}" aria-pressed="${picked}" aria-label="${picked?"取消选择":"选择"} ${esc(subj)}" title="${picked?"取消选择":"选择"}"><span class="box">${ic("check")}</span></button>`}
    <button type="button" class="row-open" data-msg-uid="${ref.uid}" data-mail-key="${esc(ref.key)}">
     <span class="row-who"><span class="udot" aria-hidden="true"></span><span class="who">${esc(name||who)}</span>${owner?`<span class="row-owner" title="${esc(owner)}">归属：${esc(owner)}</span>`:""}</span>
-    <span class="subjects"><span class="subj">${esc(subj)}</span>${m.snippet?`<span class="snip">— ${esc(m.snippet)}</span>`:""}</span>
+    <span class="subjects"><span class="subj">${esc(subj)}</span>${m.snippet?`<span class="snip"><span class="preview-sep" aria-hidden="true">— </span>${esc(m.snippet)}</span>`:""}</span>
     <span class="date">${m.has_attach?ic("clip"):""}${esc(fmtDate(m.date))}</span>
    </button></div>`
  }).join("");
