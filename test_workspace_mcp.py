@@ -352,6 +352,20 @@ def mids(info):
 
 
 class DefaultAndReadOnly(unittest.TestCase):
+    def test_unlinked_known_tool_requests_consent_without_returning_mail(self):
+        h=Harness()
+        self.addCleanup(h.close)
+        for tool in ("get_profile","list_mailboxes","list_mail"):
+            status,_,body=h.tool(tool)
+            self.assertEqual(status,200)
+            result=body["result"]
+            self.assertTrue(result["isError"])
+            self.assertNotIn("structuredContent",result)
+            challenge=result["_meta"]["mcp/www_authenticate"][0]
+            self.assertIn("resource_metadata=",challenge)
+            self.assertIn("mail.read",challenge)
+        self.assertEqual(h.tool("get_profile",token="invalid-test")[0],401)
+
     def test_default_disabled_preserves_workspace_browser_and_legacy_routes(self):
         h=Harness(mode="",writes="",sends="")
         self.addCleanup(h.close)
