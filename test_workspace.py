@@ -238,4 +238,4 @@ class WorkspaceTests(Cases):
         box.expect("inbox",7)
         with mock.patch.object(app.workspace,"current",side_effect=lambda *a:live):
             with self.assertRaises(ValueError): app.get_message(box,"inbox",1,peek=False)
-        self.assertEqual(events,[("FETCH","1","(BODY.PEEK[])")])
+        self.assertEqual(events,[("FETCH","1","(UID BODYSTRUCTURE)")])

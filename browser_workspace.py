@@ -182,6 +182,127 @@ def current(a,record):
         view=state(c,raw)
     return view and any((x["mid"],x["email"],x["fingerprint"])==(mid,email,fp) for x in view[1])
 
+# An opaque page handle is not a grant: authorization is checked on each request.
+# Retain only a bounded marker, never messages, query text or a complete UID list.
+FOLDER_TTL = 900
+folder_windows = OrderedDict()
+folder_lock = threading.Lock()
+
+
+class FolderExpired(Exception):
+    pass
+
+
+class FolderWindow:
+    def __init__(self, box, key, query, tokens):
+        raw, mid, _, fp = box.record
+        self.box = box
+        self.scope = (digest(raw), mid, fp, key, digest(query))
+        self.previous = self.candidate = None
+        self.token = None
+        if tokens is not None:
+            if len(tokens) != 1 or not RX.fullmatch(tokens[0]):
+                raise FolderExpired()
+            self.token = tokens[0]
+            with folder_lock:
+                entry = folder_windows.get(self.token)
+            if not entry or entry[0] <= time.monotonic() or entry[1] != self.scope:
+                raise FolderExpired()
+            self.previous = entry[2]
+
+    def identity(self, folder):
+        valid = self.box.validity
+        if not isinstance(valid, int) or not 1 <= valid <= 4294967295:
+            raise FolderExpired()
+        ident = (digest(folder), valid)
+        if self.previous and self.previous[0] != ident:
+            raise FolderExpired()
+        return ident
+
+    def page(self, conn, folder, count, page, size):
+        ident = self.identity(folder)
+        total = self.previous[1] if self.previous else count
+        if total < 0 or count < total:
+            raise FolderExpired()
+        end = max(0, total - (page - 1) * size)
+        begin = max(1, end - size + 1)
+        # In the same read as this page, pin the sequence number of the original
+        # highest UID. Appends leave it intact; an EXPUNGE shifts or removes it.
+        # A separate SELECT/FETCH of the marker could race with a deletion.
+        seq = f"{begin}:{end}" if end else ""
+        if total > end:
+            seq = (seq + "," if seq else "") + str(total)
+        rows = {}
+        if seq:
+            typ, data = conn.fetch(seq, "(UID)")
+            if typ != "OK":
+                raise ValueError("could not list folder page")
+            for line in data or []:
+                hit = re.match(rb"^(\d+)\s+\(.*?\bUID (\d+)\b", line) if isinstance(line, bytes) else None
+                if hit:
+                    n, uid = map(int, hit.groups())
+                    if n == total or begin <= n <= end:
+                        if not 1 <= uid <= 4294967295 or (n in rows and rows[n] != uid):
+                            raise FolderExpired()
+                        rows[n] = uid
+        if len(rows) != end - begin + 1 + int(total > end):
+            raise FolderExpired()
+        ids = [rows[n] for n in range(end, begin - 1, -1)]
+        if any(a <= b for a, b in zip(ids, ids[1:])):
+            raise FolderExpired()
+        self.candidate = (ident, total, rows.get(total, 0))
+        if self.previous and self.candidate != self.previous:
+            raise FolderExpired()
+        return total, ids
+
+    def search(self, folder, uids):
+        ident = self.identity(folder)
+        if self.previous:
+            uids = [uid for uid in uids if uid <= self.previous[2]]
+        self.candidate = (ident, len(uids), uids[0] if uids else 0,
+                          digest(",".join(map(str, uids))))
+        if self.previous and self.candidate != self.previous:
+            raise FolderExpired()
+        return uids
+
+    def publish(self, result, size):
+        expected = min(size, max(0, result["total"] - (result["page"] - 1) * size))
+        if not self.candidate or len(result["messages"]) != expected:
+            raise FolderExpired()
+        if self.token:
+            return self.token
+        token = rnd()
+        with folder_lock:
+            now = time.monotonic()
+            for k, entry in list(folder_windows.items()):
+                if entry[0] <= now:
+                    folder_windows.pop(k, None)
+            folder_windows[token] = (now + FOLDER_TTL, self.scope, self.candidate)
+            own = [k for k, entry in folder_windows.items() if entry[1][0] == self.scope[0]]
+            for k in own[:-16]:
+                folder_windows.pop(k, None)
+            while len(folder_windows) > 512:
+                folder_windows.popitem(last=False)
+        return token
+
+
+def view_signature(view):
+    return (view[0], tuple((m["mid"], m["fingerprint"]) for m in view[1])) if view else None
+
+
+def current_response(a, h):
+    record = getattr(h, "workspace_record", None)
+    if record and not current(a, record):
+        return False
+    inbox = getattr(h, "inbox_record", None)
+    if inbox:
+        raw, signature = inbox
+        with a.db() as c:
+            return view_signature(state(c, raw)) == signature
+    return True
+
+
+
 def inbox(a,h,qs):
     raw=auth_cookie(h)
     if not h.is_https: return h.send_json(403,{"error":"https_required"})
@@ -192,9 +313,10 @@ def inbox(a,h,qs):
     except ValueError: return h.send_json(400,{"error":"invalid_page"})
     with a.db() as c: view=state(c,raw)
     if not view:return h.send_json(401,{"error":"workspace_required"})
-    signature=(view[0],tuple((m["mid"],m["fingerprint"]) for m in view[1]))
+    signature=view_signature(view)
     key=digest(raw)
-    if page>1:
+    h.inbox_record=(raw,signature)
+    if page>1 or "snapshot_id" in qs:
         snapshot_id=qs.get("snapshot_id",[""])[0]
         if not RX.fullmatch(snapshot_id):return h.send_json(409,{"error":"inbox_snapshot_expired"})
         with snapshot_lock:
@@ -211,8 +333,7 @@ def inbox(a,h,qs):
             folder=folders["inbox"]
             typ,raw_count=conn.select(a.qname(folder),readonly=True)
             if typ!="OK": return None
-            _tag,v=conn.response("UIDVALIDITY")
-            validity=int(v[0])
+            validity=scoped.validity
             if not 1<=validity<=4294967295: return None
             count=int(raw_count[0])
             if not count: return []
@@ -225,7 +346,8 @@ def inbox(a,h,qs):
             if len(ids)>RECENT:return None
             return [{**{k:(str(x.get(k) or "")[:512] if k not in ("uid","read") else x.get(k)) for k in ("uid","read","date","from","to","cc","subject")},"member_id":m["mid"],"email":m["email"],"folder":"inbox","uid_validity":validity}
                     for x in a.fetch_headers(conn,folder,sorted(set(ids),reverse=True))]
-        return box.run(work)
+        scoped=ScopedMailbox(a,h,box,record)
+        return scoped.run(work)
     with gate:
         if key in refreshing:
             return h.send_json(429,{"error":"inbox_refresh_in_progress"},{"Retry-After":"2"})
@@ -242,7 +364,7 @@ def inbox(a,h,qs):
         with gate:
             refreshing.discard(key)
     with a.db() as c: final=state(c,raw)
-    if not final or final[0]!=view[0] or [(x["mid"],x["fingerprint"]) for x in final[1]]!=[(x["mid"],x["fingerprint"]) for x in view[1]]:
+    if view_signature(final)!=signature:
         return h.send_json(409,{"error":"workspace_changed"})
     items.sort(key=lambda x:(str(x.get("date") or ""),x["member_id"],x["uid"]),reverse=True)
     snapshot_id=rnd()
@@ -313,7 +435,7 @@ class ScopedMailbox:
     def guard(self):
         if not current(self.a,self.record): raise ValueError("workspace changed")
     def expect(self,folder,val):
-        if folder not in self.a.FOLDER_KEYS or type(val) not in (str,int): raise ValueError("invalid UID validity")
+        if not self.a.readable_folder(self,folder) or type(val) not in (str,int): raise ValueError("invalid UID validity")
         val=int(val)
         if not 1<=val<=4294967295: raise ValueError("invalid UID validity")
         self.expected=(folder,val)
@@ -325,22 +447,38 @@ class ScopedMailbox:
             self.guard()
             outer=self
             class Guarded:
+                selected_name=None
+                selected_validity=None
                 def __getattr__(self,k):return getattr(conn,k)
+                def check_validity(self):
+                    if self.selected_name is None or self.selected_validity is None:
+                        return
+                    _,raw=conn.response("UIDVALIDITY")
+                    if raw and raw[0] is not None and int(raw[0])!=self.selected_validity:
+                        raise ValueError("stale mailbox UID")
                 def select(self,name,readonly=False):
                     status,data=conn.select(name,readonly=readonly)
                     if status!="OK":raise ValueError("mailbox cannot be selected")
+                    self.selected_name=name
+                    _,raw=conn.response("UIDVALIDITY")
+                    if not raw or raw[0] is None:raise ValueError("missing UID validity")
+                    self.selected_validity=int(raw[0])
                     if outer.expected is None or name==outer.a.qname(folders[outer.expected[0]]):
-                        _,raw=conn.response("UIDVALIDITY")
-                        if not raw: raise ValueError("missing UID validity")
-                        outer.validity=int(raw[0])
+                        outer.validity=self.selected_validity
                         if outer.expected and outer.validity!=outer.expected[1]:raise ValueError("stale mailbox UID")
                     return status,data
                 def uid(self,*args):
                     outer.guard()
-                    return conn.uid(*args)
+                    self.check_validity()
+                    result=conn.uid(*args)
+                    self.check_validity()
+                    return result
                 def fetch(self,*args,**kwargs):
                     outer.guard()
-                    return conn.fetch(*args,**kwargs)
+                    self.check_validity()
+                    result=conn.fetch(*args,**kwargs)
+                    self.check_validity()
+                    return result
                 def append(self,*args,**kwargs):
                     outer.guard()
                     return conn.append(*args,**kwargs)

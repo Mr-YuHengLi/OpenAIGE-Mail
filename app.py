@@ -13,6 +13,8 @@ from collections import deque
 from datetime import datetime, timezone
 import mail_providers as providers
 import browser_workspace as workspace
+import mail_folders
+import mail_parts
 import sys
 from email.message import EmailMessage
 from html.parser import HTMLParser
@@ -147,38 +149,7 @@ class Mailbox:
         return conn
 
     def _discover(self, conn):
-        found = {}
-        try:
-            typ, data = conn.list()
-            if typ == "OK":
-                for raw in data or []:
-                    line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
-                    m = re.match(r'\(([^)]*)\)\s+"([^"]*)"\s+"?([^"]+)"?\s*$', line)
-                    if not m:
-                        continue
-                    flags, name = m.group(1), m.group(3)
-                    # Match localized RFC 3501 modified UTF-7 names but keep the original
-                    # IMAP name for SELECT, APPEND and MOVE.
-                    def decode_name(match):
-                        token = match.group(1)
-                        if not token:
-                            return "&"
-                        try:
-                            return base64.b64decode(token.replace(",", "/") + "=" * (-len(token) % 4), validate=True).decode("utf-16-be")
-                        except (ValueError, UnicodeError):
-                            return match.group(0)
-                    display_name = re.sub(r"&([A-Za-z0-9+,]*)-", decode_name, name)
-                    for key, (special, _names) in SPECIAL.items():
-                        if special.lower() in flags.lower():
-                            found[key] = name
-                    for key, (_s, names) in SPECIAL.items():
-                        if display_name in names and key not in found:
-                            found[key] = name
-        except Exception:
-            pass
-        for key, (_s, names) in SPECIAL.items():
-            found.setdefault(key, names[0])
-        return found
+        return mail_folders.discover(conn, self.email, self.provider, SPECIAL)
 
     def run(self, fn):
         with self.lock:
@@ -230,8 +201,14 @@ def mailbox_for(email_addr):
         return box
 
 
+def readable_folder(box, key):
+    return key in FOLDER_KEYS or (isinstance(box, workspace.ScopedMailbox) and mail_folders.custom_key(key))
+
+
 def qname(name):
-    return '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    quoted = '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return quoted if quoted.isascii() else quoted.encode("utf-8")
+
 
 def decode_hdr(value):
     if not value:
@@ -260,30 +237,35 @@ def fetch_headers(conn, folder_name, uids):
     if not uids:
         return []
     typ, data = conn.uid("FETCH", ",".join(str(u) for u in uids),
-                         "(FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE)])")
+                         "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE)])")
     if typ != "OK":
         return []
     out = {}
-    i = 0
-    while i < len(data):
-        item = data[i]
-        if isinstance(item, tuple):
-            meta = item[0].decode("utf-8", "replace")
-            m = re.search(r"UID (\d+)", meta)
-            if m:
-                uid = int(m.group(1))
-                flags = re.search(r"FLAGS \(([^)]*)\)", meta)
-                msg = email.message_from_bytes(item[1], policy=email.policy.default)
-                out[uid] = {
-                    "uid": uid,
-                    "from": addr_str(str(msg.get("From", ""))),
-                    "to": addr_str(str(msg.get("To", ""))),
-                    "cc": addr_str(str(msg.get("Cc", ""))),
-                    "subject": decode_hdr(str(msg.get("Subject", ""))) or "(无主题)",
-                    "date": parse_date(str(msg.get("Date", ""))),
-                    "read": bool(flags and "\\Seen" in flags.group(1)),
-                }
-        i += 1
+    wanted = set(uids)
+    for i, item in enumerate(data or []):
+        if not isinstance(item, tuple) or len(item) != 2 or not isinstance(item[0], bytes):
+            continue
+        # imaplib splits a literal from the trailing fields of the same FETCH.
+        # Never attach a separate unsolicited sequence response to this header.
+        meta = item[0]
+        tail = data[i + 1] if i + 1 < len(data) else None
+        if isinstance(tail, bytes) and tail.startswith((b" ", b"\t", b")")):
+            meta += tail
+        ids = re.findall(rb"\bUID (\d+)\b", meta, re.I)
+        if len(ids) != 1 or int(ids[0]) not in wanted:
+            continue
+        uid = int(ids[0])
+        flags = re.search(rb"\bFLAGS \(([^)]*)\)", meta, re.I)
+        msg = email.message_from_bytes(item[1], policy=email.policy.default)
+        out[uid] = {
+            "uid": uid,
+            "from": addr_str(str(msg.get("From", ""))),
+            "to": addr_str(str(msg.get("To", ""))),
+            "cc": addr_str(str(msg.get("Cc", ""))),
+            "subject": decode_hdr(str(msg.get("Subject", ""))) or "(无主题)",
+            "date": parse_date(str(msg.get("Date", ""))),
+            "read": bool(flags and b"\\seen" in flags.group(1).lower().split()),
+        }
     return [out[u] for u in uids if u in out]
 
 def _snippet(raw):
@@ -362,10 +344,13 @@ def list_folder(box, key, page=1, query=""):
             typ, data = conn.uid("SEARCH", None, "ALL")
         uids = [int(x) for x in (data[0].split() if data and data[0] else [])]
         uids.sort(reverse=True)
+        window = getattr(box, "history_window", None)
+        if window:
+            uids = window.search(folders[key], uids)
         total = len(uids)
         start = (page - 1) * PAGE_SIZE
         page_uids = uids[start:start + PAGE_SIZE]
-        msgs = enrich_headers(conn, fetch_headers(conn, folders[key], page_uids))
+        msgs = fetch_headers(conn, folders[key], page_uids)
         unread = None
         if key == "inbox" and not query:
             typ, data = conn.uid("SEARCH", None, "UNSEEN")
@@ -382,8 +367,12 @@ def list_workspace_folder_page(box, key, page):
         typ,counts=conn.select(qname(folder), readonly=True)
         if typ!="OK": raise ValueError("could not open folder")
         total=int(counts[0])
+        window=getattr(box,"history_window",None)
         end=total-(page-1)*PAGE_SIZE
-        if end<1: messages=[]
+        if window:
+            total,ids=window.page(conn,folder,total,page,PAGE_SIZE)
+            messages=fetch_headers(conn,folder,ids)
+        elif end<1: messages=[]
         else:
             begin=max(1,end-PAGE_SIZE+1)
             typ,data=conn.fetch(f"{begin}:{end}","(UID)")
@@ -393,122 +382,156 @@ def list_workspace_folder_page(box, key, page):
                 found=re.search(rb"\bUID (\d+)\b",row) if isinstance(row,bytes) else None
                 if found: ids.append(int(found[1]))
             if len(ids)>PAGE_SIZE: raise ValueError("invalid folder page")
-            messages=enrich_headers(conn,fetch_headers(conn,folder,sorted(set(ids),reverse=True)))
+            messages=fetch_headers(conn,folder,sorted(set(ids),reverse=True))
         return {"folder":key,"page":page,"total":total,"pages":max(1,(total+PAGE_SIZE-1)//PAGE_SIZE),
                 "unread":None,"messages":messages}
     return box.run(work)
 
 def get_message(box, key, uid, peek=False):
-
+    readonly = peek or key not in FOLDER_KEYS
     def work(conn, folders):
-        conn.select(qname(folders[key]), readonly=peek)
-        typ, data = conn.uid('FETCH', str(uid), '(BODY.PEEK[])' if peek or isinstance(box,workspace.ScopedMailbox) else '(RFC822)')
-        if typ != 'OK' or not data or (not isinstance(data[0], tuple)):
-            return None
-        raw = data[0][1]
-        if not peek:
-            conn.uid('STORE', str(uid), '+FLAGS', '(\\Seen)')
-        return raw
-    raw = box.run(work)
-    if raw is None:
-        return None
-    msg = email.message_from_bytes(raw, policy=email.policy.default)
-    text, html_body, attachments = ('', '', [])
-    idx = 0
-    for part in msg.walk():
-        idx += 1
-        ctype = part.get_content_type()
-        disp = str(part.get('Content-Disposition', ''))
-        fname = part.get_filename()
-        if fname or 'attachment' in disp:
-            payload = part.get_payload(decode=True) or b''
-            attachments.append({'idx': idx, 'filename': decode_hdr(fname or 'attachment'), 'contentType': ctype, 'size': len(payload), 'cid': (part.get('Content-ID') or '').strip('<>')})
-        elif ctype == 'text/plain' and (not text):
-            try:
-                text = part.get_content()
-            except Exception:
-                text = (part.get_payload(decode=True) or b'').decode('utf-8', 'replace')
-        elif ctype == 'text/html' and (not html_body):
-            try:
-                html_body = part.get_content()
-            except Exception:
-                html_body = (part.get_payload(decode=True) or b'').decode('utf-8', 'replace')
-    return {'uid': uid, 'folder': key, 'from': addr_str(str(msg.get('From', ''))), 'to': addr_str(str(msg.get('To', ''))), 'cc': addr_str(str(msg.get('Cc', ''))), 'subject': decode_hdr(str(msg.get('Subject', ''))) or '(无主题)', 'date': parse_date(str(msg.get('Date', ''))), 'text': text, 'html': sanitize_html(html_body, key, uid) if html_body else '', 'attachments': attachments}
+        typ, _ = conn.select(qname(folders[key]), readonly=readonly)
+        if typ != "OK": return None
+        part = mail_parts.read_message(conn, uid, guard=getattr(box, "guard", None))
+        if part is not None and not readonly:
+            conn.uid("STORE", str(uid), "+FLAGS", "(\\Seen)")
+        return part
+    part = box.run(work)
+    if part is None: return None
+    msg=part["headers"]
+    return {"uid":uid,"folder":key,"from":addr_str(str(msg.get("From",""))),
+            "to":addr_str(str(msg.get("To",""))),"cc":addr_str(str(msg.get("Cc",""))),
+            "subject":decode_hdr(str(msg.get("Subject",""))) or "(无主题)",
+            "date":parse_date(str(msg.get("Date",""))),"text":part["text"],
+            "html":sanitize_html(part["html"],key,uid) if part["html"] else "",
+            "attachments":part["attachments"]}
 
-def get_attachment(box, key, uid, want_idx):
+_attachment_slots=threading.BoundedSemaphore(2)
+class AttachmentBusy(ValueError): pass
+
+def get_attachment(box, key, uid, want_idx=None, *, cid=None):
     def work(conn, folders):
-        conn.select(qname(folders[key]), readonly=True)
-        typ, data = conn.uid("FETCH", str(uid), "(RFC822)")
-        if typ != "OK" or not data or not isinstance(data[0], tuple):
-            return None
-        return data[0][1]
-    raw = box.run(work)
-    if raw is None:
-        return None
-    msg = email.message_from_bytes(raw, policy=email.policy.default)
-    idx = 0
-    for part in msg.walk():
-        idx += 1
-        if idx == want_idx:
-            return (decode_hdr(part.get_filename() or "attachment"),
-                    part.get_content_type(),
-                    part.get_payload(decode=True) or b"")
-    return None
+        typ,_=conn.select(qname(folders[key]),readonly=True)
+        if typ!="OK":return None
+        return mail_parts.read_attachment(conn,uid,index=want_idx,cid=cid,guard=getattr(box,"guard",None))
+    return box.run(work)
 
 # ------------------------------------------------------------ html clean ---
 DROP_TAGS = {"script", "style", "iframe", "form", "object", "embed", "link",
              "meta", "base", "title", "noscript", "svg", "math", "video", "audio"}
 class Sanitizer(HTMLParser):
+    # Void elements never own children. In particular, ordinary <meta>, <link>,
+    # <base> and <embed> have no end tag to resume parsing the message at.
+    _VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
+    _HIDDEN = (DROP_TAGS | {"applet", "button", "canvas", "frameset", "select",
+                           "template", "textarea"}) - _VOID
+    _VISIBLE = frozenset(("p br div span strong b em i u s del blockquote pre code "
+                          "h1 h2 h3 h4 h5 h6 ul ol li table thead tbody tfoot tr td th "
+                          "caption hr a img small sub sup center").split())
+
     def __init__(self, folder, uid):
         super().__init__(convert_charrefs=True)
-        self.out, self.skip, self.folder, self.uid = [], 0, folder, uid
+        self.out, self.folder, self.uid = [], folder, uid
+        self._head = False
+        self._hidden, self._depth = None, 0
+
+    def _end_head(self):
+        self._head = False
+        # A missing metadata closer should not swallow a real body. Do not let
+        # a stray head/body boundary inside a form or frame expose its content.
+        if self._hidden in ("title", "noscript", "template"):
+            self._hidden, self._depth = None, 0
+
     def handle_starttag(self, tag, attrs):
-        allowed = {'p','br','div','span','strong','b','em','i','u','s','del','blockquote','pre','code','h1','h2','h3','h4','h5','h6','ul','ol','li','table','thead','tbody','tfoot','tr','td','th','caption','hr','a','img','small','sub','sup','center'}
-        if tag in DROP_TAGS:
-            self.skip += 1
+        if tag == "body" and self._head:
+            self._end_head()
+        # Only the outer omitted element can end suppression. Count its own
+        # nested copies, not unrelated tags or unmatched closing tags.
+        if self._hidden:
+            if tag == self._hidden:
+                self._depth += 1
             return
-        if self.skip or tag not in allowed:
+        if tag == "head":
+            self._head = True
             return
-        keep = []
+        if tag in self._HIDDEN:
+            self._hidden, self._depth = tag, 1
+            return
+        if tag not in self._VISIBLE:
+            return
+        self._head = False  # implicit end of head, e.g. <head><meta ...><p>
+        keep, seen = [], set()
         for k, v in attrs:
-            k, v = k.lower(), v or ''
-            if k == 'href' and tag == 'a':
-                # Only human-opened explicit external links, no forms or internal API links.
-                if v == v.strip() and not any(ord(c) < 32 or ord(c) == 127 for c in v):
+            if k in seen:
+                continue
+            seen.add(k)
+            v = v or ""
+            if tag == "a" and k == "href":
+                if v != v.strip() or "\\" in v or re.search(r"[\x00-\x1f\x7f]", v):
+                    continue
+                try:
+                    u = urllib.parse.urlsplit(v)
+                    if ((u.scheme in ("http", "https") and u.hostname and
+                         u.username is None and u.password is None) or
+                            (u.scheme == "mailto" and u.path)):
+                        keep.extend([(k, v), ("target", "_blank"), ("rel", "noopener noreferrer")])
+                except ValueError:
+                    continue
+            elif tag == "img" and k == "src":
+                if v[:4].lower() == "cid:":
                     try:
-                        u = urllib.parse.urlsplit(v)
-                        if (u.scheme in ('http','https') and u.hostname and not u.username and not u.password) or (u.scheme == 'mailto' and u.path):
-                            keep.extend([(k, v), ('target','_blank'), ('rel','noopener noreferrer')])
-                    except ValueError:
-                        pass
-            elif k == 'src' and tag == 'img':
-                if v.startswith('cid:'):
-                    keep.append((k, f'/api/cid?folder={urllib.parse.quote(self.folder)}&uid={self.uid}&cid=' + urllib.parse.quote(v[4:], safe='')))
-                elif re.match(r'^data:image/(png|jpeg|gif|webp|bmp|avif);base64,[A-Za-z0-9+/=\r\n]+$', v, re.I) and len(v) <= 2*1024*1024:
-                    keep.append((k, v))
-                # Never fetch a tracking pixel or an arbitrary URL from the server.
-            elif k in ('alt','title','width','height','colspan','rowspan','align','bgcolor','color'):
+                        cid = urllib.parse.unquote(v[4:], errors="strict")
+                    except UnicodeError:
+                        continue
+                    if cid and not re.search(r"[\x00-\x1f\x7f]", cid):
+                        query = urllib.parse.urlencode({"folder": self.folder, "uid": self.uid, "cid": cid})
+                        keep.append((k, "/api/cid?" + query))
+                elif len(v) <= 2*1024*1024 and v[:11].lower() == "data:image/":
+                    v = v.replace("\r", "").replace("\n", "")
+                    if re.fullmatch(r"data:image/(?:png|jpeg|gif|webp|bmp|avif);base64,[a-z0-9+/]+={0,2}",
+                                    v, re.I | re.ASCII) and len(v.split(",", 1)[1]) % 4 == 0:
+                        keep.append((k, v))
+                # No arbitrary URLs, remote tracking pixels, SVG or data HTML.
+            elif k in ("alt", "title", "width", "height", "colspan", "rowspan", "align", "bgcolor", "color"):
                 keep.append((k, v))
-        attr = ''.join(f' {k}="{html.escape(v, quote=True)}"' for k, v in keep)
-        self.out.append(f'<{tag}{attr}>')
+            elif k == "role" and tag == "table" and v.lower() in ("presentation", "none"):
+                keep.append((k, v))
+            elif k == "dir" and v.lower() in ("ltr", "rtl", "auto"):
+                keep.append((k, v.lower()))
+        attr = "".join(f' {k}="{html.escape(v, quote=True)}"' for k, v in keep)
+        self.out.append(f"<{tag}{attr}>")
+
     def handle_endtag(self, tag):
-        if tag in DROP_TAGS:
-            self.skip = max(0, self.skip - 1)
+        if tag == "head" and self._head:
+            self._end_head()
+        if self._hidden:
+            if tag == self._hidden:
+                self._depth -= 1
+                if not self._depth:
+                    self._hidden = None
             return
-        if not self.skip and tag in {'p','div','span','strong','b','em','i','u','s','del','blockquote','pre','code','h1','h2','h3','h4','h5','h6','ul','ol','li','table','thead','tbody','tfoot','tr','td','th','caption','a','small','sub','sup','center'}:
-            self.out.append(f'</{tag}>')
+        if tag in self._VISIBLE and tag not in self._VOID:
+            self.out.append(f"</{tag}>")
+
     def handle_data(self, data):
-        if not self.skip:
+        if not self._hidden:
+            if self._head and not data.isspace():
+                self._head = False
             self.out.append(html.escape(data))
+
 
 def sanitize_html(raw, folder, uid):
     s = Sanitizer(folder, uid)
     try:
         s.feed(raw)
+        s.close()
     except Exception:
         return ""
-    return "".join(s.out)
+    result = "".join(s.out)
+    return "" if result.isspace() else result
 
+
+# ------------------------------------------------------------- translate ---
 # ------------------------------------------------------------- translate ---
 def is_mostly_chinese(text):
     cjk = sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
@@ -799,10 +822,6 @@ class Handler(BaseHTTPRequestHandler):
              and self.headers.get("X-Forwarded-Proto") == "https")
 
     def send_bytes(self, code, body, ctype, extra=None, cache=None):
-        record=getattr(self,"workspace_record",None)
-        if record and 200 <= code < 300:
-            if not workspace.current(sys.modules[__name__],record):
-                code,body,ctype,extra,cache=409,b'{"error":"workspace_changed"}',"application/json",None,"no-store"
         if isinstance(body, str):
             body = body.encode()
         headers = {
@@ -825,6 +844,9 @@ class Handler(BaseHTTPRequestHandler):
             body = gzip.compress(body, 6)
             headers["Content-Encoding"] = "gzip"
             headers["Vary"] = "Accept-Encoding"
+        # Revalidate after serialization/compression, for cached pages too.
+        if 200 <= code < 300 and not workspace.current_response(sys.modules[__name__], self):
+            return self.send_json(409, {"error": "workspace_changed"})
         headers["Content-Length"] = str(len(body))
         self.send_response(code)
         if self.close_connection and "Connection" not in headers: headers["Connection"]="close"
@@ -888,13 +910,18 @@ class Handler(BaseHTTPRequestHandler):
             elif path == '/api/workspace':
                 workspace.info(sys.modules[__name__],self,workspace.auth_cookie(self))
             elif path == '/api/workspace/inbox':
-                workspace.inbox(sys.modules[__name__],self,qs)
+                try:
+                    workspace.inbox(sys.modules[__name__],self,urllib.parse.parse_qs(parsed.query,keep_blank_values=True))
+                finally:
+                    self.inbox_record=None
             elif path == '/api/providers':
                 self.send_json(200, providers.registry())
             elif path == '/api/me':
                 email_addr = session_email(self)
                 self.send_json(200, {'email': email_addr, 'https': cert_ready(),
                                      'provider': provider_for(email_addr) if email_addr else None})
+            elif path == '/api/folders':
+                self.api_folders(qs)
             elif path == '/api/list':
                 self.api_list(qs)
             elif path == '/api/message':
@@ -911,6 +938,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(404, {'error': 'not found'})
         except (BrokenPipeError, ConnectionResetError):
             pass
+        except AttachmentBusy:
+            self.send_json(429,{'error':'attachment_busy'},{'Retry-After':'2'})
         except (ValueError, TypeError, KeyError):
             self.send_json(400, {'error': '请求格式错误'})
         except Exception:
@@ -1051,13 +1080,27 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(200, {"ok": True},
                        {"Set-Cookie": [workspace.CLEARED_COOKIE,workspace.CLEARED_LEGACY] if raw else workspace.CLEARED_LEGACY})
 
+    def api_folders(self, qs):
+        auth = self.require_auth()
+        if not auth:
+            return
+        _, box = auth
+        if not isinstance(box, workspace.ScopedMailbox):
+            return self.send_json(403, {"error":"workspace_required"})
+        if set(qs) - {"member"}:
+            return self.send_json(400, {"error":"bad request"})
+        folders = mail_folders.current_catalog(box)
+        if folders is None:
+            return self.send_json(503, {"error":"folder_list_unavailable"})
+        self.send_json(200, {"folders":folders})
+
     def api_list(self, qs):
         auth = self.require_auth()
         if not auth:
             return
         email_addr, box = auth
         key = qs.get("folder", ["inbox"])[0]
-        if key not in FOLDER_KEYS:
+        if not readable_folder(box, key):
             return self.send_json(400, {"error": "bad folder"})
         page = max(1, int(qs.get("page", ["1"])[0]))
         raw_query=qs.get("q", [""])[0]
@@ -1069,7 +1112,15 @@ class Handler(BaseHTTPRequestHandler):
         if cached and not force:
             cached["stale"] = time.time() - ts > LIST_STALE
             return self.send_json(200, cached)
-        result = list_workspace_folder_page(box,key,page) if isinstance(box,workspace.ScopedMailbox) and not query else list_folder(box, key, page, query)
+        try:
+            if isinstance(box, workspace.ScopedMailbox):
+                tokens=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,keep_blank_values=True).get("folder_snapshot_id")
+                box.history_window=workspace.FolderWindow(box,key,query,tokens)
+            result = list_workspace_folder_page(box,key,page) if isinstance(box,workspace.ScopedMailbox) and not query else list_folder(box, key, page, query)
+            if isinstance(box, workspace.ScopedMailbox):
+                result["folder_snapshot_id"]=box.history_window.publish(result,PAGE_SIZE)
+        except workspace.FolderExpired:
+            return self.send_json(409,{"error":"folder_snapshot_expired"})
         if isinstance(box, workspace.ScopedMailbox):
             for row in result["messages"]: row["uid_validity"] = box.validity
             result["uid_validity"] = box.validity
@@ -1084,11 +1135,11 @@ class Handler(BaseHTTPRequestHandler):
         email_addr, box = auth
         key = qs.get('folder', ['inbox'])[0]
         uid = int(qs.get('uid', ['0'])[0])
-        if key not in FOLDER_KEYS or not uid:
+        if not readable_folder(box, key) or not uid:
             return self.send_json(400, {'error': 'bad request'})
         if isinstance(box, workspace.ScopedMailbox): box.expect(key, qs.get('uid_validity',[None])[0])
-        peek = qs.get('peek', ['0'])[0] == '1'
-        ck = f'{email_addr}|msgv2|{key}|{uid}'
+        peek = key not in FOLDER_KEYS or qs.get('peek', ['0'])[0] == '1'
+        ck = f'{email_addr}|msgv3|{key}|{uid}'
         cached, _ts = (None, 0) if isinstance(box, workspace.ScopedMailbox) else cache_get(ck)
         if cached:
             if not peek:
@@ -1108,35 +1159,41 @@ class Handler(BaseHTTPRequestHandler):
         if not auth:
             return
         _email, box = auth
-        key = qs.get('folder', ['inbox'])[0]
-        uid, idx = (int(qs.get('uid', ['0'])[0]), int(qs.get('idx', ['0'])[0]))
-        if isinstance(box, workspace.ScopedMailbox): box.expect(key, qs.get('uid_validity',[None])[0])
-        got = get_attachment(box, key, uid, idx)
-        if not got:
-            return self.send_json(404, {'error': '附件不存在'})
-        fname, ctype, data = got
-        safe_inline = ctype in ('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif')
-        if inline and not safe_inline:
-            return self.send_json(415, {'error': '不支持内联预览此附件，请下载查看'})
-        disp = 'inline' if inline else 'attachment'
-        self.send_bytes(200, data, ctype or 'application/octet-stream', {'Content-Disposition': f"{disp}; filename*=UTF-8''{urllib.parse.quote(fname)}"}, cache='private, no-store')
+        if not _attachment_slots.acquire(blocking=False):raise AttachmentBusy()
+        try:
+            key = qs.get('folder', ['inbox'])[0]
+            if not readable_folder(box, key):
+                return self.send_json(400, {"error":"bad folder"})
+            uid, idx = (int(qs.get('uid', ['0'])[0]), int(qs.get('idx', ['0'])[0]))
+            if isinstance(box, workspace.ScopedMailbox): box.expect(key, qs.get('uid_validity',[None])[0])
+            got = get_attachment(box, key, uid, idx)
+            if not got:
+                return self.send_json(404, {'error': '附件不存在'})
+            fname, ctype, data = got
+            safe_inline = ctype in ('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif')
+            if inline and not safe_inline:
+                return self.send_json(415, {'error': '不支持内联预览此附件，请下载查看'})
+            disp = 'inline' if inline else 'attachment'
+            self.send_bytes(200, data, ctype or 'application/octet-stream', {'Content-Disposition': f"{disp}; filename*=UTF-8''{urllib.parse.quote(fname)}"}, cache='private, no-store')
+        finally:
+            _attachment_slots.release()
 
     def api_cid(self, qs):
-        auth = self.require_auth()
-        if not auth:
-            return
-        email_addr, box = auth
-        key = qs.get('folder', ['inbox'])[0]
-        uid, cid = (int(qs.get('uid', ['0'])[0]), qs.get('cid', [''])[0])
-        ck = f'{email_addr}|msgv2|{key}|{uid}'
-        if isinstance(box, workspace.ScopedMailbox): box.expect(key, qs.get('uid_validity',[None])[0])
-        cached, _ = (None,0) if isinstance(box, workspace.ScopedMailbox) else cache_get(ck)
-        msg = cached or get_message(box, key, uid, peek=True)
-        for att in (msg or {}).get('attachments', []):
-            if att.get('cid') == cid:
-                qs2 = {'folder': [key], 'uid': [str(uid)], 'idx': [str(att['idx'])], 'uid_validity':qs.get('uid_validity',[None])}
-                return self.api_attachment(qs2, inline=True)
-        self.send_json(404, {'error': '图片不存在'})
+        auth=self.require_auth()
+        if not auth:return
+        _email,box=auth
+        if not _attachment_slots.acquire(blocking=False):raise AttachmentBusy()
+        try:
+            key=qs.get("folder",["inbox"])[0]
+            if not readable_folder(box,key):return self.send_json(400,{"error":"bad folder"})
+            uid,cid=int(qs.get("uid",["0"])[0]),qs.get("cid",[""])[0]
+            if isinstance(box,workspace.ScopedMailbox):box.expect(key,qs.get("uid_validity",[None])[0])
+            got=get_attachment(box,key,uid,cid=cid)
+            if not got:return self.send_json(404,{"error":"image not found"})
+            _filename,ctype,data=got
+            self.send_bytes(200,data,ctype,cache="private, no-store")
+        finally:
+            _attachment_slots.release()
 
     def api_img(self, qs):
         if not self.require_auth():
@@ -1221,7 +1278,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {'error': 'bad action'})
         cache_del_prefix(f'{email_addr}|list|')
         for u in uids:
-            cache_del_prefix(f'{email_addr}|msgv2|{key}|{u}')
+            cache_del_prefix(f'{email_addr}|msgv3|{key}|{u}')
         self.send_json(200, {'ok': True})
 
     def api_translate(self):
@@ -1231,6 +1288,8 @@ class Handler(BaseHTTPRequestHandler):
         email_addr, _box = auth
         data = self.read_json()
         key, uid = (data.get('folder'), int(data.get('uid') or 0))
+        if not readable_folder(_box, key):
+            return self.send_json(400, {"error":"bad folder"})
         if isinstance(_box, workspace.ScopedMailbox):
             _box.expect(key,data.get('uid_validity')); _box.check_folder()
         ck = f'{email_addr}|zh|{key}|{uid}'

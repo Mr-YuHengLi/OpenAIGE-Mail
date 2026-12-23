@@ -149,8 +149,9 @@ class Cases(unittest.TestCase):
             self.assertEqual(self.login("test@corp.invalid","aliyun",**{param:"example.invalid"})[0],400)
         self.assertEqual(self.login("example@outlook.com","outlook")[1]["code"],"oauth_unavailable")
         self.assertEqual(self.http("POST","/api/login",{"email":"fixture@corp.invalid","password":"fake"},secure=False)[0],403)
-        for addr,pid in [("fixture@gmail.com","qq"),("a@example.invalid","netease163"),("office@example.invalid","tencent_exmail")]:
-            self.assertEqual(self.login(addr,pid)[0],401)
+        with mock.patch.object(mp,"PINNED",{"office@example.invalid":"aliyun"}):
+            for addr,pid in [("fixture@gmail.com","qq"),("a@example.invalid","netease163"),("office@example.invalid","tencent_exmail")]:
+                self.assertEqual(self.login(addr,pid)[0],401)
         self.assertEqual(self.f.events,[])
 
     def test_eight_provider_logins_sessions_and_registry(self):
