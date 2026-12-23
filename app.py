@@ -16,6 +16,7 @@ import browser_workspace as workspace
 from mail_cache import SecureMailCache
 import mail_folders
 import mail_parts
+import local_translation
 import sys
 from email.message import EmailMessage
 from html.parser import HTMLParser
@@ -32,6 +33,7 @@ MAX_BODY = 25 * 1024 * 1024
 SESSION_DAYS = 30
 LIST_STALE = 90          # seconds before a cached list is refreshed in bg
 PAGE_SIZE = 50
+_local_translation = local_translation.LocalTranslation()
 
 os.makedirs(DATA_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, "webmail.db")
@@ -392,6 +394,8 @@ def get_message(box, key, uid, peek=False):
         typ, _ = conn.select(qname(folders[key]), readonly=readonly)
         if typ != "OK": return None
         part = mail_parts.read_message(conn, uid, guard=getattr(box, "guard", None))
+        if part is not None and _local_translation.enabled and isinstance(box, workspace.ScopedMailbox):
+            box.local_translation_wire = folders[key]
         if part is not None and not readonly:
             conn.uid("STORE", str(uid), "+FLAGS", "(\\Seen)")
         return part
@@ -846,6 +850,10 @@ class Handler(BaseHTTPRequestHandler):
         # Revalidate after serialization/compression, for cached pages too.
         if 200 <= code < 300 and not workspace.current_response(sys.modules[__name__], self):
             return self.send_json(409, {"error": "workspace_changed"})
+        mutation=getattr(self,"_local_translation_workspace_mutation",None) if self.command=="POST" else None
+        if mutation and 200<=code<300:
+            self._local_translation_workspace_mutation=None
+            _local_translation.prune_workspace(sys.modules[__name__],workspace.auth_cookie(self),logged_out=mutation=="/api/logout")
         headers["Content-Length"] = str(len(body))
         self.send_response(code)
         if self.close_connection and "Connection" not in headers: headers["Connection"]="close"
@@ -925,6 +933,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.api_list(qs)
             elif path == '/api/message':
                 self.api_message(qs)
+            elif path == local_translation.CAPABILITY_ROUTE:
+                _local_translation.capability(sys.modules[__name__],self)
             elif path == '/api/attachment':
                 self.api_attachment(qs, inline=False)
             elif path == '/api/cid':
@@ -951,6 +961,8 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection=True # Unread or rejected request bodies cannot reach a subsequent request.
         self.workspace_record=None
         path = urllib.parse.urlparse(self.path).path
+        self._local_translation_workspace_mutation = path if path in (
+            "/api/logout","/api/workspace/remove","/api/workspace/add","/api/workspace/start") else None
         origin = self.headers.get('Origin')
         if self.headers.get('Sec-Fetch-Site') == 'cross-site' or (origin and origin != 'https://' + DOMAIN):
             return self.send_json(403, {'error': '拒绝跨站请求'})
@@ -978,6 +990,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.api_action()
             elif path == '/api/translate':
                 self.api_translate()
+            elif path == local_translation.MESSAGE_ROUTE:
+                _local_translation.message(sys.modules[__name__],self)
             else:
                 self.send_json(404, {'error': 'not found'})
         except (BrokenPipeError, ConnectionResetError):
@@ -1151,6 +1165,13 @@ class Handler(BaseHTTPRequestHandler):
             cache_set(ck, msg)
         if not peek:
             cache_del_prefix(f'{email_addr}|list|{key}|')
+        if isinstance(box, workspace.ScopedMailbox) and self.headers.get_all("X-Webmail-Member",[]) == [box.record[1]]:
+            _local_translation.register(sys.modules[__name__],box,key,uid,msg)
+        if "translation_ref" in msg:
+            compression_disabled=getattr(self,"no_response_compression",False)
+            self.no_response_compression=True
+            try:return self.send_json(200,msg)
+            finally:self.no_response_compression=compression_disabled
         self.send_json(200, msg)
 
     def api_attachment(self, qs, inline):

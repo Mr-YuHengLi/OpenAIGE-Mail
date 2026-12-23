@@ -1,0 +1,14 @@
+[Unit]
+Description=OpenAIGE Mail local translation socket
+[Socket]
+ListenStream=/run/openaige-mail-translate/translate.sock
+SocketUser=openaige-mail-translate
+SocketGroup=webmail
+SocketMode=0660
+DirectoryMode=0750
+Backlog=4
+Accept=no
+RemoveOnStop=yes
+Service=openaige-mail-translate.service
+[Install]
+WantedBy=sockets.target
