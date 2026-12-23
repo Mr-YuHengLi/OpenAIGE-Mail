@@ -26,3 +26,7 @@ Windows PowerShell 用 `$env:WEBMAIL_DOMAIN = 'webmail.example.test'` 和 `$env:
     python -B -m unittest -q test_multiprovider test_provider_wire test_workspace
 
 `app.py` 启动时读取同目录的 `webmail.html`。更新 UI 只替换该文件并重启、自测，不需要重新嵌入 Python；务必先检查没有私有域名、数据和凭据。本项目不附带生产部署资料。
+
+## License / 许可证
+
+Licensed under [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). Commercial use is permitted under the license. Modified network deployments must comply with its corresponding-source requirements.
