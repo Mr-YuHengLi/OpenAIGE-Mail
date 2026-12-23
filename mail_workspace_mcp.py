@@ -894,7 +894,13 @@ class WorkspaceAdapter:
                 return self.err(h,400)
             rights=READ_RIGHTS.get(name,ACTION_SCOPE.get(name,()))
             whole=self.authenticate(h)
-            if not whole:return self.unauthorized(h,rights)
+            if not whole:
+                if not h.headers.get_all("Authorization",[]) and any(t["name"]==name for t in self.tools):
+                    challenge='Bearer resource_metadata="'+self.metadata+'", scope="'+" ".join(rights or BASE_READ)+'"'
+                    return h.send_json(200,{"jsonrpc":"2.0","id":rid,"result":{
+                        "content":[{"type":"text","text":"Authorization required; connect your mailbox account."}],
+                        "isError":True,"_meta":{"mcp/www_authenticate":[challenge]}}})
+                return self.unauthorized(h,rights)
             if name in ("get_profile","list_mailboxes"):
                 if args:return self.err(h,400)
                 if name=="get_profile":
