@@ -1166,7 +1166,7 @@ function bindMailCredentials(form,msg,previousEmail,endpoint,complete,onBusy=()=
   credential.hidden=!acceptsSecret;
   pw.required=acceptsSecret;pw.disabled=busy||!acceptsSecret;
   email.disabled=busy;select.disabled=busy||!catalog?.providers.length;
-  pwHelp.textContent=acceptsSecret&&appPassword?(p.hint||"请使用邮箱服务商提供的客户端授权码，不是网页邮箱密码。"):"";
+  pwHelp.textContent=acceptsSecret?(p.hint||(appPassword?"请使用邮箱服务商提供的客户端授权码，不是网页邮箱密码。":"如服务商或企业管理员启用了客户端安全密码，请使用其专用密码。")):"";
   suggest.hidden=!mismatch;suggest.disabled=busy;
   if(mismatch)suggest.textContent="切换至 "+inferred.label;
   let info="";
