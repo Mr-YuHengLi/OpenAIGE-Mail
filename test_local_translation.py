@@ -197,13 +197,29 @@ class TranslationFlow(unittest.TestCase):
         b=self.body(); self.work.callback=lambda:setattr(self.fakes[A],"valid",VALID+1)
         st,_,out=self.post(b); self.assertEqual(st,409); self.assertNotIn("text",out)
 
-    def test_only_plain_safe_bounded_text(self):
+    def test_html_and_security_prose_are_local_and_original_is_preserved(self):
         im=self.fakes[A]
-        for msg,kind,subject in [("<h1>Hello, please reply</h1>","HTML","Fixture note"),
-                                 ("Hello, use this verification code: 123456", "PLAIN","Fixture note"),
-                                 ("Hello there!"*3000,"PLAIN","Fixture note"),
-                                 (SOURCE,"PLAIN","Password reset")]:
-            im.source(msg,kind,subject); self.assertNotIn("translation_ref",self.detail())
+        html="<p>Hello, please review your meeting agenda.</p><script>DO_NOT_TRANSLATE</script><a href='https://example.invalid/test'>Read the details</a>"
+        im.source(html,"HTML","Fixture note")
+        d=self.detail()
+        self.assertIn("please review",d["html"])
+        self.assertNotIn("DO_NOT_TRANSLATE",d["html"])
+        self.assertEqual(self.post(self.body())[0],200)
+        self.assertIn("please review",self.work.calls[-1])
+        self.assertNotIn("DO_NOT_TRANSLATE",self.work.calls[-1])
+        self.assertNotIn("example.invalid",self.work.calls[-1])
+        text="We received a request to reset your password. If you did not make this request, please ignore it.\nVerification code: 123456\nhttps://example.invalid/private-code"
+        im.source(text,"PLAIN","Password reset")
+        self.assertEqual(self.detail()["text"],text)
+        self.assertEqual(self.post(self.body())[0],200)
+        self.assertIn("please ignore it",self.work.calls[-1])
+        self.assertNotIn("123456",self.work.calls[-1])
+        self.assertNotIn("example.invalid",self.work.calls[-1])
+
+    def test_secret_only_and_oversized_content_are_not_translated(self):
+        im=self.fakes[A]
+        for msg in ("Hello, use this verification code: 123456", "Hello there!"*3000):
+            im.source(msg); self.assertNotIn("translation_ref",self.detail())
         im.source("\u4eca\u5929\u6709\u4f1a\u8bae\uff0c\u8bf7\u6309\u65f6\u53c2\u52a0\u3002")
         self.assertEqual(self.post(self.body())[2],{"status":"not_needed"}); self.assertFalse(self.work.calls)
 

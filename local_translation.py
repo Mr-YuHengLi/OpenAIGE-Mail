@@ -2,6 +2,7 @@
 from collections import OrderedDict
 from contextlib import closing
 from dataclasses import dataclass
+from html.parser import HTMLParser
 import hashlib
 import hmac
 import imaplib
@@ -145,17 +146,63 @@ class LocalClient:
         return data["text"]
 
 
+class _ReadableHTML(HTMLParser):
+    """Extract bounded visible prose only; no attributes, fetches or execution."""
+    _blocked = {"script", "style", "head", "template", "noscript", "iframe", "object", "svg", "form"}
+    _blocks = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "blockquote", "section", "article"}
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self.blocked = []
+    def handle_starttag(self, tag, attrs):
+        if self.blocked:
+            if tag in self._blocked:self.blocked.append(tag)
+            return
+        if tag in self._blocked:
+            self.blocked.append(tag)
+            return
+        if tag in self._blocks:self.parts.append("\n")
+    def handle_endtag(self, tag):
+        if self.blocked:
+            if tag == self.blocked[-1]:self.blocked.pop()
+            return
+        if tag in self._blocks:self.parts.append("\n")
+    def handle_data(self, text):
+        if not self.blocked:self.parts.append(text)
+
+
+def _security_prose(text):
+    # A security notification is not a reason to hide its ordinary prose.
+    # Keep possible credential contents in the original view only.
+    if re.search(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----",text,re.I):return None
+    kept=[]
+    for line in text.splitlines():
+        if re.search(r"\b(?:password|passcode|pin|token|code|secret)\s*(?:is|:|=)\s*\S",line,re.I):
+            continue
+        line=re.sub(r"https?://\S+|\S+@\S+|\S*\d\S*|[A-Za-z0-9_-]{20,}"," [Original detail retained] ",line)
+        words=re.findall(r"\b[A-Za-z]+\b",line.lower())
+        if len(words)>=4 and len(set(words)&ENGLISH)>=2:
+            kept.append(line.strip())
+    return "\n".join(kept).strip() or None
+
+
 def _plain_text(data):
     text=data.get("text")
-    if type(text) is not str or not text.strip() or len(text)>MAX_TEXT:
-        return None
+    if type(text) is not str or not text.strip():
+        markup=data.get("html")
+        if type(markup) is not str or not markup.strip() or len(markup)>65536:return None
+        try:
+            parser=_ReadableHTML();parser.feed(markup);parser.close()
+            text="".join(parser.parts)
+        except (ValueError,UnicodeError):return None
+    if not text.strip() or len(text)>MAX_TEXT:return None
     try:
         text=text.replace("\r\n","\n").replace("\r","\n").strip()
         if len(text.encode("utf-8"))>MAX_TEXT or any(ord(ch)<32 and ch not in "\n\t" for ch in text):return None
     except UnicodeError:return None
-    if any(SENSITIVE.search(str(data.get(k) or "")) for k in ("subject","from")) or SENSITIVE.search(text):return None
-    # Only the MIME text/plain selected by the normal message reader. Never
-    # pass HTML, headers, URLs extracted from markup, images, CID, or files.
+    if any(SENSITIVE.search(str(data.get(k) or "")) for k in ("subject","from")) or SENSITIVE.search(text):
+        text=_security_prose(text)
+    if not text or len(text.encode("utf-8"))>MAX_TEXT:return None
     return text
 
 

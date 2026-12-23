@@ -1833,7 +1833,7 @@ function mailMoreGroups(){
      choice("彻底删除","trash",()=>actOnOpen("delete"),{danger:true}));
     else operations.push(choice("移到回收站","trash",()=>actOnOpen("trash"),{danger:true}))
    }
-   if(mailTranslationText(cur))operations.push(choice(mailTranslationActionLabel(),"globe",requestMailTranslation,{disabled:!!translationPending||!!mailManualPathCheck}))
+   if(mailTranslationText(cur)||opaqueMailTranslationRef(cur,curRef))operations.push(choice(mailTranslationActionLabel(),"globe",requestMailTranslation,{disabled:!!translationPending||!!mailManualPathCheck}))
   }
   if($("#openMailAttachments a"))operations.push(choice("查看附件","clip",focusMailAttachments));
   if(operations.length)groups.push({label:"当前邮件",items:operations})
@@ -2243,7 +2243,7 @@ function mailTranslationText(m){
  return typeof m?.text==="string"&&m.text.trim()?m.text:""
 }
 function mailTranslationAllowed(ref){
- return !!ref&&!allInbox&&fixedFolderKey(ref.folder)
+ return !!ref&&(fixedFolderKey(ref.folder)||customFolderKey(ref.folder))&&(!allInbox||!!(ref.member&&memberAccount(ref.member)&&opaqueMailTranslationRef(cur,ref)))
 }
 function mailTranslationActionLabel(){
  return (translationPending||mailManualPathCheck)?"正在翻译…":showingZh?"查看原文":
@@ -2251,7 +2251,7 @@ function mailTranslationActionLabel(){
 }
 function readerTranslationMarkup(m,ref){
  if(!mailTranslationAllowed(ref))return '<p class="reader-translation-empty">当前邮箱视图暂不支持翻译，已保留原文。</p>';
- if(!mailTranslationText(m))return '<p class="reader-translation-empty">没有可翻译的纯文本正文</p>';
+ if(!mailTranslationText(m)&&!opaqueMailTranslationRef(m,ref))return '<p class="reader-translation-empty">没有可翻译的正文，已保留原文。</p>';
  return `<div class="reader-translation">
   <button type="button" class="reader-translation-action" id="mailTranslateToggle"
     aria-describedby="mailTranslateMeta" onclick="requestMailTranslation()">${ic("globe","ic sm")}<span></span></button>
@@ -2265,7 +2265,7 @@ function paintMailTranslation(){
  action.querySelector("span").textContent=mailTranslationActionLabel();
  action.disabled=!!translationPending||!!mailManualPathCheck;
  const cap=currentLocalReaderCapability();
- meta.textContent=showingZh?(mailTranslationEngine==="local"?"本地译文 · 未外发":"当前显示外部译文"):
+ meta.textContent=showingZh?(mailTranslationEngine==="local"?"本地译文 · 数字、凭证与链接以原文为准":"当前显示外部译文"):
   mailTranslatedText?"当前显示原文":cap?.ready?"本地翻译 · 不外发":
   !cap&&opaqueMailTranslationRef(cur)?"检查本地翻译可用性":"外部翻译 · 逐封确认";
  const note=translationPending?(translationPending.engine==="local"?"正在本地翻译，原文仍可阅读。":"正在翻译，原文仍可阅读。"):mailTranslationStatus;
@@ -2273,7 +2273,7 @@ function paintMailTranslation(){
 }
 async function requestMailTranslation(){
  const ref=curRef,target=cur,text=mailTranslationText(target);
- if(!target||!mailTranslationAllowed(ref)||!text||translationPending||mailManualPathCheck)return;
+ if(!target||!mailTranslationAllowed(ref)||(!text&&!opaqueMailTranslationRef(target,ref))||translationPending||mailManualPathCheck)return;
  if(showingZh){
   renderMailBody(target,undefined,ref);showingZh=false;paintMailTranslation();return
  }
@@ -2286,6 +2286,7 @@ async function requestMailTranslation(){
   if(mailManualPathCheck!==preparing||!sameTranslationRead(target,ref))return;
   mailManualPathCheck=null;mailReadCapability=cap;paintMailTranslation();
   if(cap?.ready){await runLocalReaderTranslation(target,ref,false);return}
+  mailTranslationStatus="本地翻译暂时不可用，已保留原文。";paintMailTranslation();return;
  }
  if(!confirm("翻译将把这封邮件的纯文本正文发送给外部翻译服务。确认继续？"))return;
  const data={folder:ref.folder,uid:ref.uid,text,confirmExternal:true};
@@ -2396,7 +2397,7 @@ function currentLocalReaderCapability(){
  return curRef&&opaqueMailTranslationRef(cur,curRef)&&(cachedLocalCapability(curRef.member)||mailReadCapability)
 }
 function syncLocalReaderTranslation(m,ref){
- if(!mailTranslationText(m)||!mailTranslationAllowed(ref)||!opaqueMailTranslationRef(m,ref))return;
+ if(!mailTranslationAllowed(ref)||!opaqueMailTranslationRef(m,ref))return;
  probeLocalMailTranslation(ref.member).then(cap=>{
   if(!sameTranslationRead(m,ref))return;
   mailReadCapability=cap;paintMailTranslation();
@@ -2405,7 +2406,7 @@ function syncLocalReaderTranslation(m,ref){
 }
 function offerLocalAutomaticTranslation(m,ref,cap){
  if(!cap?.ready||!mailDeviceUtc8()||mailAutoDisabled(ref.member)||mailAutoAttempted||mailManualPathCheck||
-   translationPending||mailTranslatedText||!sameTranslationRead(m,ref)||!enoughMailEnglish(mailTranslationText(m)))return;
+   translationPending||mailTranslatedText||!sameTranslationRead(m,ref)||!opaqueMailTranslationRef(m,ref))return;
  mailAutoAttempted=true;
  runLocalReaderTranslation(m,ref,true)
 }
