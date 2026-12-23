@@ -873,6 +873,163 @@ body{color:var(--mail-ink);line-height:1.45}
  .sheet-head{grid-template-columns:66px minmax(0,1fr) 66px}
  .pager{padding-inline-end:92px}
 }
+
+/* OpenAIGE Mail | visual refinement 2026-12-23 | styles only */
+:root {
+ --oa-1:4px; --oa-2:8px; --oa-3:12px; --oa-4:16px; --oa-5:20px; --oa-6:24px; --oa-8:32px;
+ --oa-ink:#212832; --oa-meta:#586575; --oa-faint:#6e7b8a; --oa-line:#e7ecf2;
+ --oa-blue:#115faa; --oa-tint:#eef5ff; --oa-tint-active:#e7f1fd; --oa-paper:#fff; --oa-rail:#f6f8fb;
+ --oa-r1:8px; --oa-r2:12px; --oa-r3:16px; --oa-focus:#1b6dbe;
+ --oa-glyph:20px; --oa-glyph-sm:16px; --oa-hit:44px;
+}
+.shell,.mail-more,.account-sheet,.sheet { color:var(--oa-ink); }
+.shell,.sidebar { background:var(--oa-rail); }
+.shell .topbrand .mark { width:32px; height:32px; border-radius:var(--oa-r1); }
+.shell .topbrand .mark,.shell .topbrand .mark .ic { color:var(--oa-blue); }
+.shell .topbrand .mark .ic { width:18px; height:18px; }
+.shell .topbrand,.toolbar-controls { gap:var(--oa-2); }
+.app-label { font-weight:680; letter-spacing:-.023em; }
+.toolbar-current { color:#445264; font-weight:540; }
+.toolbar-more,.readbar .back,.shell .topbar .mailboxes-back { color:var(--oa-blue); }
+.toolbar-more { gap:var(--oa-1); }
+.toolbar-more .ic { width:var(--oa-glyph); height:var(--oa-glyph); }
+.toolbar-more .ic circle { fill:currentColor; stroke:none; r:1.4px; }
+.workspace { background:var(--oa-paper); border-color:var(--oa-line); border-radius:var(--oa-r3); }
+.topbar,.readbar,.workspace .list-head,.row,.sheet-head,.sheet-foot,.cfield,.account-sheet-head,
+ .account-sheet-entry,.mail-more-head,.mail-more-group+.mail-more-group { border-color:var(--oa-line); }
+.shell .folders .ic,.shell .topbar .ic,.shell .compose-btn .ic,.shell .readbar .ic,
+ .shell .phone-toolbar .ic,.shell .attach .ic,.mail-more .ic,.account-sheet .ic,.sheet .ic,
+ .reader-translation-action .ic { display:block; flex:0 0 auto; stroke-width:1.65; }
+.shell .folders .folder>.ic { width:var(--oa-glyph); height:var(--oa-glyph); color:var(--oa-blue); }
+.shell .folders .member-entry>.branch-arrow { width:14px; height:14px; color:var(--oa-faint); }
+.shell .folders .folder { gap:var(--oa-3); }
+.shell .folders .folder .badge { color:var(--oa-meta); font-variant-numeric:tabular-nums; }
+.shell .folders .folder.on { color:var(--oa-blue); }
+.shell .folders .folder.on .badge { color:inherit; font-weight:640; }
+.shell .account-nav-label,.shell .folder-fetch-note { color:var(--oa-meta); }
+.shell .history-info,.shell .mail-list-note { color:var(--oa-meta); border-color:var(--oa-line); }
+.history-info button,.folder-fetch,.pager button,.list-search .search-stop { color:var(--oa-blue); }
+.pager button:disabled { color:var(--oa-faint); }
+.shell .list-title { gap:var(--oa-2); }
+.shell .list-title h2,.detail>h1 { color:var(--oa-ink); font-weight:700; line-height:1.23; letter-spacing:-.03em; }
+.shell .list-title .count,.row .date,.row-owner,.pager { color:var(--oa-meta); font-variant-numeric:tabular-nums; }
+.row .date { gap:var(--oa-1); }
+.row .date .ic { width:14px; height:14px; stroke-width:1.6; color:var(--oa-faint); }
+.row .who,.row .subj { color:var(--oa-ink); }
+.row .snip,.detail .sender .meta,.detail .sender .when,.mail-owner,.attach .sz {
+ color:var(--oa-meta); line-height:1.46;
+}
+.row .udot { width:6px; height:6px; background:var(--oa-blue); }
+.row-unread .udot,.row .udot { border-radius:50%; }
+.row.active,.row.picked { background:var(--oa-tint-active); }
+.shell .list-search .search { border-radius:var(--oa-r2); }
+.shell .list-search .search:focus-within { border-color:#88acd7; }
+.shell .empty { color:var(--oa-meta); }
+.shell .empty .ic { stroke-width:1.45; color:#8297ad; }
+.detail .sender { gap:var(--oa-2) var(--oa-3); border-color:var(--oa-line); }
+.detail .sender .avatar { width:38px; height:38px; font-size:15px; color:#245583; }
+.detail .sender .from { font-weight:670; }
+.detail .mbody { line-height:1.66; }
+.detail .attachs { gap:var(--oa-2); }
+.detail .attach { min-height:var(--oa-hit); border-color:var(--oa-line); border-radius:var(--oa-r2); padding-inline:var(--oa-3); }
+.detail .attach:hover { background:#f5f9ff; border-color:#d2e1f1; }
+.detail .attach .ic { color:var(--oa-blue); width:18px; height:18px; }
+.detail .attach .fn { font-size:13.5px; }
+.act-btn,.reader-translation-action { color:var(--oa-blue); border-radius:var(--oa-r1); }
+.reader-translation-meta,.reader-translation-status,.reader-translation-empty { color:var(--oa-meta); }
+.reader-translation-action .ic { width:var(--oa-glyph-sm); height:var(--oa-glyph-sm); }
+.mail-more,.account-sheet,.sheet { border-color:var(--oa-line); }
+.mail-more-head h2,.account-sheet-head h2,.sheet-head b { color:var(--oa-ink); font-weight:690; letter-spacing:-.025em; }
+.mail-more-head .icon-btn,.account-sheet-head .icon-btn { color:var(--oa-meta); }
+.mail-more-head .icon-btn .ic,.account-sheet-head .icon-btn .ic { width:18px; height:18px; }
+.mail-more-group h3 { color:var(--oa-meta); font-weight:650; letter-spacing:.005em; }
+.mail-more-item { color:var(--oa-ink); border-radius:var(--oa-r1); }
+.mail-more-item .ic { color:var(--oa-blue); width:18px; height:18px; }
+.mail-more-item.danger,.mail-more-item.danger .ic { color:#ba263b; }
+.mail-more-item:hover,.mail-more-item:focus-visible { background:#f1f6fc; }
+.sheet-head .cancel,.sheet .foot-btn { color:var(--oa-blue); }
+.sheet .foot-btn .ic,.sheet .send .ic { width:16px; height:16px; }
+.sheet .cfield label,.sheet .att-names { color:var(--oa-meta); }
+.sheet .from-select { border-radius:var(--oa-r1); }
+.shell button:focus-visible,.shell a:focus-visible,.mail-more button:focus-visible,.mail-more a:focus-visible,
+ .account-sheet button:focus-visible,.sheet button:focus-visible,.sheet .from-select:focus-visible {
+ outline-color:var(--oa-focus);
+}
+.shell .folder:focus-visible,.mail-more-item:focus-visible { outline-offset:-2px; }
+@media(min-width:900px){
+ .shell { grid-template-columns:clamp(194px,18vw,229px) minmax(0,1fr); gap:0 var(--oa-3); }
+ .shell .sidebar { padding:10px 1px var(--oa-2); }
+ .shell .sidebar .folder { min-height:40px; padding:7px var(--oa-3); border-radius:var(--oa-r1); }
+ .shell .sidebar .folder.on { background:var(--oa-tint-active); }
+ .shell .sidebar .mailbox-children .folder { min-height:36px; }
+ .shell .sidebar .folder>.ic { width:18px; height:18px; }
+ .shell .sidebar .member-entry>.branch-arrow { width:13px; height:13px; }
+ .shell .compose-btn { min-height:42px; margin-block:2px var(--oa-4); border-radius:var(--oa-r2); }
+ .workspace .list-head { padding-inline:var(--oa-6); }
+ .workspace .list-title { height:59px; }
+ .row .row-open { min-height:51px; }
+ .detail { padding-top:var(--oa-8); padding-inline:clamp(28px,4vw,52px); }
+ .detail>h1 { font-size:30px; margin-bottom:var(--oa-5); }
+ .mail-more-head { min-height:53px; }
+ .mail-more-item { gap:var(--oa-3); min-height:42px; padding-inline:10px; }
+}
+@media(max-width:899px){
+ .shell { --mail-gutter:clamp(16px,5vw,20px); background:var(--oa-paper); }
+ .shell.phone-mailboxes { grid-template-rows:calc(65px + env(safe-area-inset-top)) minmax(0,1fr); }
+ .shell .topbar,.shell.phone-mailboxes .topbar {
+  column-gap:var(--oa-2); padding-inline:var(--mail-gutter) max(12px,calc(var(--mail-gutter) - 6px));
+ }
+ .shell.phone-mailboxes .topbar { padding-bottom:var(--oa-1); }
+ .mobile-mailboxes-title { font-size:30px; font-weight:700; letter-spacing:-.042em; }
+ .toolbar-current { font-size:12px; font-weight:560; }
+ .toolbar-more { width:var(--oa-hit); height:var(--oa-hit); }
+ .toolbar-more::before { background:#edf3fa; }
+ .topbar .mailboxes-back,.readbar .back { gap:var(--oa-1); min-height:var(--oa-hit); }
+ .topbar .mailboxes-back .ic,.readbar .back .ic { width:17px; height:17px; }
+ .shell.phone-mailboxes .sidebar { background:var(--oa-paper); padding-top:var(--oa-1); }
+ .shell.phone-mailboxes .folders .folder { min-height:48px; column-gap:var(--oa-3); padding-block:var(--oa-2); }
+ .shell.phone-mailboxes .folders .folder[data-mailbox-folder="inbox"],
+ .shell.phone-mailboxes .folders .unified-mailbox { min-height:50px; font-weight:660; }
+ .shell.phone-mailboxes .folders .folder .ic { width:20px; height:20px; }
+ .shell.phone-mailboxes .folders .member-entry>.branch-arrow { width:14px; height:14px; }
+ .shell.phone-mailboxes .folders .member-entry { min-height:49px; }
+ .shell.phone-mailboxes .mailbox-children>.folder { padding-inline-start:var(--oa-3); }
+ .shell.phone-mailboxes .mailbox-children>.folder::before { inset-inline-start:44px; border-color:var(--oa-line); }
+ .shell.phone-mailboxes .simple-mailboxes>.folder+.folder::before { border-color:var(--oa-line); }
+ .shell .list-title { height:57px; }
+ .shell .list-title h2 { font-size:25px; }
+ .row .row-open { gap:var(--oa-1) 6px; padding-block:10px; }
+ .row .subjects { padding-inline-start:13px; }
+ .row .who { font-size:15px; }
+ .row .subj { font-size:14px; }
+ .row .snip { font-size:12.5px; line-height:1.44; }
+ .shell .pager { padding-block:var(--oa-1); }
+ #app .phone-toolbar { inset-inline-end:max(14px,var(--mail-gutter),env(safe-area-inset-right)); }
+ .shell .phone-toolbar button { min-height:var(--oa-hit); gap:var(--oa-2); padding-inline:var(--oa-3); border-radius:var(--oa-r2); }
+ .shell .phone-toolbar button .ic { width:18px; height:18px; }
+ .detail { padding:var(--oa-5) var(--mail-gutter) max(26px,env(safe-area-inset-bottom)); }
+ .detail>h1 { font-size:25px; margin-bottom:var(--oa-4); }
+ .detail .sender .avatar { width:36px; height:36px; }
+ .detail .sender { margin-bottom:var(--oa-4); padding-bottom:var(--oa-4); }
+ .detail .mbody { line-height:1.66; }
+ .detail .attach .fn { font-size:13px; }
+ .phone-reader-tools { padding-inline:var(--mail-gutter); }
+ .reader-translation-action { min-height:var(--oa-hit); }
+ .mail-more-head,.account-sheet-head { min-height:57px; }
+ .mail-more-head { padding-inline:var(--oa-4) var(--oa-3); }
+ .mail-more-body { padding-inline:var(--oa-2); }
+ .mail-more-item { min-height:var(--oa-hit); gap:var(--oa-3); }
+ .sheet-head,.sheet-foot { padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right)); }
+ .sheet .cfields,.sheet .cbody { padding-inline:max(18px,env(safe-area-inset-left)) max(18px,env(safe-area-inset-right)); }
+ .sheet .cancel,.sheet .send,.sheet .foot-btn { min-height:var(--oa-hit); }
+ .sheet .sheet-foot .att-names { line-height:1.4; }
+ .toast { bottom:calc(66px + env(safe-area-inset-bottom)); }
+}
+@media(max-width:360px){
+ .shell { --mail-gutter:var(--oa-4); }
+ .mobile-mailboxes-title { font-size:28px; }
+ .row .date,.row-owner { font-size:11px; }
+}
 </style></head><body>
 <div id="app"></div>
 <script>
