@@ -1,6 +1,6 @@
 """Browser-scoped mailbox memberships. Does not change legacy or MCP session tokens."""
-from concurrent.futures import ThreadPoolExecutor, wait
-from collections import OrderedDict
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from collections import OrderedDict, deque
 import hashlib
 import hmac
 import re
@@ -13,12 +13,18 @@ COOKIE = "__Host-wm_workspace"
 TTL = 30 * 86400
 CLEARED_COOKIE = COOKIE+"=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"
 CLEARED_LEGACY = "wm_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"
-MAX_MEMBERS = 4
+MAX_MEMBERS = 10
 PAGE = 20
 RECENT = 60
 RX = re.compile(r"[A-Za-z0-9_-]{43}\Z")
-pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="workspace-inbox")
-slots = threading.BoundedSemaphore(4)
+GLOBAL_INBOX_WORKERS = 4
+pool = ThreadPoolExecutor(max_workers=GLOBAL_INBOX_WORKERS, thread_name_prefix="workspace-inbox")
+GROUP_INBOX_WORKERS = 2
+INBOX_DEADLINE = 12
+gate = threading.Condition()
+active_total = 0
+active_groups = {}
+refreshing = set()
 snapshots = OrderedDict()
 snapshot_lock = threading.Lock()
 
@@ -54,7 +60,7 @@ def info(a,h,raw,extra=None):
     if not h.is_https: return h.send_json(403,{"error":"https_required"})
     with a.db() as c: view=state(c, raw)
     if not view: return h.send_json(401,{"error":"workspace_required"})
-    return h.send_json(200,{"version":view[0],"csrf":csrf(raw),"members":[{"id":m["mid"],"email":m["email"],"provider":m["provider"]} for m in view[1]]}, extra)
+    return h.send_json(200,{"version":view[0],"csrf":csrf(raw),"member_limit":MAX_MEMBERS,"members":[{"id":m["mid"],"email":m["email"],"provider":m["provider"]} for m in view[1]]}, extra)
 
 def origin(a,h):
     return h.is_https and h.headers.get("Origin")=="https://"+a.DOMAIN and h.headers.get("Sec-Fetch-Site")!="cross-site"
@@ -95,6 +101,16 @@ def start(a,h):
         c.execute("INSERT INTO browser_members VALUES(?,?,?,?,?)",(digest(raw),rnd(),email,*ident))
     return info(a,h,raw,{"Set-Cookie":f"{COOKIE}={raw}; Path=/; HttpOnly; SameSite=Strict; Max-Age={TTL}; Secure"})
 
+class WorkspaceLimit(ValueError): pass
+
+def preflight_admission(a,admission,email):
+    raw,revision=admission
+    with a.db() as c:
+        view=state(c,raw)
+    if not view or view[0]!=revision: raise ValueError("workspace changed")
+    if len(view[1])>=MAX_MEMBERS and not any(m["email"]==email for m in view[1]):
+        raise WorkspaceLimit("workspace full")
+
 def add_check(a,h):
     raw=auth_cookie(h)
     if not mutation(a,h,raw): return h.send_json(403,{"error":"workspace_csrf"}),None
@@ -111,7 +127,7 @@ def admit(c, admission,email,provider):
     if not ident or ident[0]!=provider: raise ValueError("identity changed")
     prune_members(c,raw,view,preserve=email)
     old=c.execute("SELECT mid FROM browser_members WHERE wid=? AND email=?",(wid,email)).fetchone()
-    if not old and c.execute("SELECT count(*) FROM browser_members WHERE wid=?",(wid,)).fetchone()[0]>=MAX_MEMBERS: raise ValueError("workspace full")
+    if not old and c.execute("SELECT count(*) FROM browser_members WHERE wid=?",(wid,)).fetchone()[0]>=MAX_MEMBERS: raise WorkspaceLimit("workspace full")
     if old: c.execute("UPDATE browser_members SET fingerprint=? WHERE wid=? AND mid=?",(ident[1],wid,old["mid"]))
     else: c.execute("INSERT INTO browser_members VALUES(?,?,?,?,?)",(wid,rnd(),email,*ident))
     c.execute("UPDATE browser_workspaces SET revision=revision+1 WHERE wid=?",(wid,))
@@ -142,7 +158,7 @@ def remove(a,h):
                 for table in ("sessions","provider_sessions"):
                     c.execute("DELETE FROM "+table+" WHERE token_hash=?",(digest(token),))
             gone=True
-    if gone: return h.send_json(200,{"version":0,"csrf":"","members":[]},{"Set-Cookie":[CLEARED_COOKIE,CLEARED_LEGACY]})
+    if gone: return h.send_json(200,{"version":0,"csrf":"","member_limit":MAX_MEMBERS,"members":[]},{"Set-Cookie":[CLEARED_COOKIE,CLEARED_LEGACY]})
     return info(a,h,raw,{"Set-Cookie":CLEARED_LEGACY} if is_anchor else None)
 
 def selected(a,h):
@@ -170,7 +186,7 @@ def inbox(a,h,qs):
     raw=auth_cookie(h)
     if not h.is_https: return h.send_json(403,{"error":"https_required"})
     try:
-        if set(qs)-{"page"} or len(qs.get("page",["1"]))!=1: raise ValueError()
+        if set(qs)-{"page","snapshot_id"} or len(qs.get("page",["1"]))!=1 or len(qs.get("snapshot_id",[""]))!=1: raise ValueError()
         page=int(qs.get("page",["1"])[0])
         if not 1<=page<=MAX_MEMBERS*RECENT//PAGE: raise ValueError()
     except ValueError: return h.send_json(400,{"error":"invalid_page"})
@@ -179,67 +195,114 @@ def inbox(a,h,qs):
     signature=(view[0],tuple((m["mid"],m["fingerprint"]) for m in view[1]))
     key=digest(raw)
     if page>1:
+        snapshot_id=qs.get("snapshot_id",[""])[0]
+        if not RX.fullmatch(snapshot_id):return h.send_json(409,{"error":"inbox_snapshot_expired"})
         with snapshot_lock:
-            cached=snapshots.get(key)
+            cached=snapshots.get((key,snapshot_id))
         if not cached or cached[0]<=time.monotonic() or cached[1]!=signature:
             return h.send_json(409,{"error":"inbox_snapshot_expired"})
-        return inbox_page(h,cached[2],cached[3],page,view[0])
+        return inbox_page(h,cached[2],cached[3],page,view[0],snapshot_id)
     def fetch(m):
-        try:
-            record=(raw,m["mid"],m["email"],m["fingerprint"])
-            if not current(a,record): return None
-            box=a.mailbox_for(m["email"])
-            if not box or box.provider!=m["provider"] or box.credential_fingerprint!=m["fingerprint"]: return None
-            def work(conn,folders):
-                folder=folders["inbox"]
-                typ,raw_count=conn.select(a.qname(folder),readonly=True)
-                if typ!="OK": return None
-                _tag,v=conn.response("UIDVALIDITY")
-                validity=int(v[0])
-                if not 1<=validity<=4294967295: return None
-                count=int(raw_count[0])
-                if not count: return []
-                typ,data=conn.fetch(f"{max(1,count-RECENT+1)}:{count}","(UID)")
-                if typ!="OK": return None
-                ids=[]
-                for line in data:
-                    hit=re.search(rb"\bUID (\d+)\b",line) if isinstance(line,bytes) else None
-                    if hit: ids.append(int(hit[1]))
-                if len(ids)>RECENT:return None
-                return [{**{k:(str(x.get(k) or "")[:512] if k not in ("uid","read") else x.get(k)) for k in ("uid","read","date","from","to","cc","subject")},"member_id":m["mid"],"email":m["email"],"folder":"inbox","uid_validity":validity}
-                        for x in a.fetch_headers(conn,folder,sorted(set(ids),reverse=True))]
-            return box.run(work)
-        finally: slots.release()
-    futures={}; partial=[]
-    for m in view[1]:
-        if slots.acquire(blocking=False): futures[pool.submit(fetch,m)]=m["mid"]
-        else: partial.append(m["mid"])
-    done,pending=wait(futures,timeout=12) if futures else ([],[])
-    items=[]
-    for f in done:
-        try: got=f.result()
-        except Exception: got=None
-        if got is None: partial.append(futures[f])
-        else: items.extend(got)
-    partial.extend(futures[f] for f in pending)
+        record=(raw,m["mid"],m["email"],m["fingerprint"])
+        if not current(a,record): return None
+        box=a.mailbox_for(m["email"])
+        if not box or box.provider!=m["provider"] or box.credential_fingerprint!=m["fingerprint"]: return None
+        def work(conn,folders):
+            folder=folders["inbox"]
+            typ,raw_count=conn.select(a.qname(folder),readonly=True)
+            if typ!="OK": return None
+            _tag,v=conn.response("UIDVALIDITY")
+            validity=int(v[0])
+            if not 1<=validity<=4294967295: return None
+            count=int(raw_count[0])
+            if not count: return []
+            typ,data=conn.fetch(f"{max(1,count-RECENT+1)}:{count}","(UID)")
+            if typ!="OK": return None
+            ids=[]
+            for line in data:
+                hit=re.search(rb"\bUID (\d+)\b",line) if isinstance(line,bytes) else None
+                if hit: ids.append(int(hit[1]))
+            if len(ids)>RECENT:return None
+            return [{**{k:(str(x.get(k) or "")[:512] if k not in ("uid","read") else x.get(k)) for k in ("uid","read","date","from","to","cc","subject")},"member_id":m["mid"],"email":m["email"],"folder":"inbox","uid_validity":validity}
+                    for x in a.fetch_headers(conn,folder,sorted(set(ids),reverse=True))]
+        return box.run(work)
+    with gate:
+        if key in refreshing:
+            return h.send_json(429,{"error":"inbox_refresh_in_progress"},{"Retry-After":"2"})
+        refreshing.add(key)
+    try:
+        with snapshot_lock:
+            prior=next((v for k,v in reversed(snapshots.items()) if k[0]==key and v[0]>time.monotonic()),None)
+        # Prefer previous partial members on refresh so slow providers cannot
+        # permanently starve accounts later in the enrollment order.
+        first=set(prior[3]) if prior and prior[1]==signature else set()
+        queue=deque(sorted(view[1],key=lambda m:m["mid"] not in first))
+        items,partial=collect_inbox(key,queue,fetch)
+    finally:
+        with gate:
+            refreshing.discard(key)
     with a.db() as c: final=state(c,raw)
     if not final or final[0]!=view[0] or [(x["mid"],x["fingerprint"]) for x in final[1]]!=[(x["mid"],x["fingerprint"]) for x in view[1]]:
         return h.send_json(409,{"error":"workspace_changed"})
     items.sort(key=lambda x:(str(x.get("date") or ""),x["member_id"],x["uid"]),reverse=True)
+    snapshot_id=rnd()
     with snapshot_lock:
         t=time.monotonic()
         for old, val in list(snapshots.items()):
             if val[0]<=t: snapshots.pop(old,None)
-        snapshots[key]=(t+90,signature,items,partial)
-        snapshots.move_to_end(key)
+        snapshots[(key,snapshot_id)]=(t+90,signature,items,partial)
+        own=[k for k in snapshots if k[0]==key]
+        for stale in own[:-3]: snapshots.pop(stale,None)
         while len(snapshots)>32: snapshots.popitem(last=False)
-    return inbox_page(h,items,partial,page,view[0])
+    return inbox_page(h,items,partial,page,view[0],snapshot_id)
 
-def inbox_page(h,items,partial,page,version):
+def collect_inbox(group,queue,fetch):
+    global active_total
+    deadline=time.monotonic()+INBOX_DEADLINE
+    futures={}; items=[]; partial=[]
+    def run(m):
+        global active_total
+        try: return fetch(m)
+        finally:
+            with gate:
+                active_total-=1
+                active_groups[group]-=1
+                if not active_groups[group]: del active_groups[group]
+                gate.notify_all()
+    while queue or futures:
+        remaining=deadline-time.monotonic()
+        if remaining<=0: break
+        with gate:
+            while queue and active_total<GLOBAL_INBOX_WORKERS and active_groups.get(group,0)<GROUP_INBOX_WORKERS:
+                m=queue.popleft()
+                active_total+=1
+                active_groups[group]=active_groups.get(group,0)+1
+                try: futures[pool.submit(run,m)]=m["mid"]
+                except RuntimeError:
+                    active_total-=1
+                    active_groups[group]-=1
+                    if not active_groups[group]: del active_groups[group]
+                    partial.append(m["mid"])
+            if not futures and queue:
+                gate.wait(min(remaining,0.1))
+                continue
+        if futures:
+            done,_=wait(futures,timeout=min(remaining,0.1),return_when=FIRST_COMPLETED)
+            for f in done:
+                mid=futures.pop(f)
+                try: rows=f.result()
+                except Exception: rows=None
+                if rows is None: partial.append(mid)
+                else: items.extend(rows)
+    partial.extend(m["mid"] for m in queue)
+    partial.extend(futures.values())
+    return items,partial
+
+def inbox_page(h,items,partial,page,version,snapshot_id):
     total=len(items); offset=(page-1)*PAGE; page_items=items[offset:offset+PAGE]
     return h.send_json(200,{"items":page_items,"messages":page_items,"page":page,"total":total,
         "pages":max(1,(total+PAGE-1)//PAGE),"has_more":offset+PAGE<total,"partial":sorted(partial),
-        "recent_per_account":RECENT,"version":version})
+        "recent_per_account":RECENT,"version":version,"snapshot_id":snapshot_id})
 
 class ScopedMailbox:
     def __init__(self,a,h,box,record):
@@ -273,13 +336,18 @@ class ScopedMailbox:
                         if outer.expected and outer.validity!=outer.expected[1]:raise ValueError("stale mailbox UID")
                     return status,data
                 def uid(self,*args):
-                    if args and str(args[0]).upper() in ("STORE","MOVE","COPY","EXPUNGE"):outer.guard()
+                    outer.guard()
                     return conn.uid(*args)
+                def fetch(self,*args,**kwargs):
+                    outer.guard()
+                    return conn.fetch(*args,**kwargs)
                 def append(self,*args,**kwargs):
                     outer.guard()
                     return conn.append(*args,**kwargs)
                 def expunge(self,*args,**kwargs):
                     outer.guard()
                     return conn.expunge(*args,**kwargs)
-            return fn(Guarded(),folders)
+            result=fn(Guarded(),folders)
+            self.guard()
+            return result
         return self.box.run(run)

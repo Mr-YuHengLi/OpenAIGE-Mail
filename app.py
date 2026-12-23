@@ -338,15 +338,26 @@ def enrich_headers(conn, msgs):
         m.setdefault("snippet", "")
     return msgs
 
+def imap_search_term(query):
+    if not isinstance(query,str) or len(query)>256 or any(ord(c)<32 or 127<=ord(c)<=159 for c in query):
+        raise ValueError("invalid search term")
+    return ("\"" + query.replace("\\", "\\\\").replace('\"', '\\\"') + "\"").encode("utf-8")
+
 def list_folder(box, key, page=1, query=""):
+    term=imap_search_term(query) if query else None
     def work(conn, folders):
         conn.select(qname(folders[key]), readonly=True)
-        if query:
-            q = query.replace('"', " ")
-            criteria = f'(OR OR OR FROM "{q}" TO "{q}" SUBJECT "{q}" BODY "{q}")'
-            typ, data = conn.uid("SEARCH", "CHARSET", "UTF-8", criteria)
-            if typ != "OK":  # some servers reject CHARSET+BODY combo; fall back
-                typ, data = conn.uid("SEARCH", None, f'(OR FROM "{q}" SUBJECT "{q}")')
+        if term:
+            criteria=b"(OR OR OR FROM "+term+b" TO "+term+b" SUBJECT "+term+b" BODY "+term+b")"
+            fallback=b"(OR FROM "+term+b" SUBJECT "+term+b")"
+            if getattr(conn,"utf8_enabled",False):
+                typ,data=conn.uid("SEARCH",None,criteria)
+                if typ!="OK": typ,data=conn.uid("SEARCH",None,fallback)
+            else:
+                typ,data=conn.uid("SEARCH","CHARSET","UTF-8",criteria)
+                if typ!="OK": typ,data=conn.uid("SEARCH","CHARSET","UTF-8",fallback)
+                if typ!="OK" and query.isascii(): typ,data=conn.uid("SEARCH",None,fallback)
+            if typ!="OK": raise ValueError("mailbox search not supported by provider")
         else:
             typ, data = conn.uid("SEARCH", None, "ALL")
         uids = [int(x) for x in (data[0].split() if data and data[0] else [])]
@@ -364,11 +375,34 @@ def list_folder(box, key, page=1, query=""):
                 "unread": unread, "messages": msgs}
     return box.run(work)
 
+def list_workspace_folder_page(box, key, page):
+    """Read just the requested sequence range, allowing access to older pages."""
+    def work(conn,folders):
+        folder=folders[key]
+        typ,counts=conn.select(qname(folder), readonly=True)
+        if typ!="OK": raise ValueError("could not open folder")
+        total=int(counts[0])
+        end=total-(page-1)*PAGE_SIZE
+        if end<1: messages=[]
+        else:
+            begin=max(1,end-PAGE_SIZE+1)
+            typ,data=conn.fetch(f"{begin}:{end}","(UID)")
+            if typ!="OK": raise ValueError("could not list folder page")
+            ids=[]
+            for row in data or []:
+                found=re.search(rb"\bUID (\d+)\b",row) if isinstance(row,bytes) else None
+                if found: ids.append(int(found[1]))
+            if len(ids)>PAGE_SIZE: raise ValueError("invalid folder page")
+            messages=enrich_headers(conn,fetch_headers(conn,folder,sorted(set(ids),reverse=True)))
+        return {"folder":key,"page":page,"total":total,"pages":max(1,(total+PAGE_SIZE-1)//PAGE_SIZE),
+                "unread":None,"messages":messages}
+    return box.run(work)
+
 def get_message(box, key, uid, peek=False):
 
     def work(conn, folders):
         conn.select(qname(folders[key]), readonly=peek)
-        typ, data = conn.uid('FETCH', str(uid), '(BODY.PEEK[])' if peek else '(RFC822)')
+        typ, data = conn.uid('FETCH', str(uid), '(BODY.PEEK[])' if peek or isinstance(box,workspace.ScopedMailbox) else '(RFC822)')
         if typ != 'OK' or not data or (not isinstance(data[0], tuple)):
             return None
         raw = data[0][1]
@@ -966,12 +1000,16 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not providers.permits(p, email_addr, stored=provider_for(email_addr)):
                 raise ProviderMismatch()
+            if admission:
+                workspace.preflight_admission(sys.modules[__name__],admission,email_addr)
             verify_login(email_addr, password, pid)
             token = accept_verified(email_addr, password, pid, admission)
             login_ok(key)
             with _boxes_lock:
                 _boxes.pop(email_addr, None)
             cache_del_prefix(email_addr + "|")
+        except workspace.WorkspaceLimit:
+            return self.send_json(400,{"error":"workspace_full","member_limit":workspace.MAX_MEMBERS})
         except (ssl.SSLError, OSError, imaplib.IMAP4.abort, smtplib.SMTPServerDisconnected,
                 smtplib.SMTPNotSupportedError) as err:
             # SMTPException inherits OSError. SMTPAuthenticationError is handled below
@@ -1021,14 +1059,16 @@ class Handler(BaseHTTPRequestHandler):
         if key not in FOLDER_KEYS:
             return self.send_json(400, {"error": "bad folder"})
         page = max(1, int(qs.get("page", ["1"])[0]))
-        query = qs.get("q", [""])[0].strip()
+        raw_query=qs.get("q", [""])[0]
+        if raw_query: imap_search_term(raw_query)
+        query=raw_query.strip()
         force = qs.get("force", ["0"])[0] == "1"
         ck = f"{email_addr}|list|{key}|{page}|{query}"
         cached, ts = (None, 0) if isinstance(box, workspace.ScopedMailbox) else cache_get(ck)
         if cached and not force:
             cached["stale"] = time.time() - ts > LIST_STALE
             return self.send_json(200, cached)
-        result = list_folder(box, key, page, query)
+        result = list_workspace_folder_page(box,key,page) if isinstance(box,workspace.ScopedMailbox) and not query else list_folder(box, key, page, query)
         if isinstance(box, workspace.ScopedMailbox):
             for row in result["messages"]: row["uid_validity"] = box.validity
             result["uid_validity"] = box.validity
