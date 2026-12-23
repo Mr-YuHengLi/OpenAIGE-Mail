@@ -478,6 +478,11 @@ button.top-account:hover{background:var(--hover)}
 
 .mail-scope-label{display:none}
 @media(max-width:899px){.mail-scope-label{display:block;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px}.mail-scope-label:empty{display:none}}
+.source-link{display:inline-flex;align-items:center;min-height:24px;color:var(--muted);font-size:11px;line-height:1.25;text-decoration:none;white-space:nowrap}
+.source-link:hover,.source-link:focus-visible{color:var(--accent);text-decoration:underline}
+.source-login{display:flex;flex-direction:column;align-items:center;gap:9px;max-width:100%;margin:auto}
+.source-list{padding:0 12px 4px;text-align:right}
+@media(max-width:899px){.source-list{padding-right:max(12px,env(safe-area-inset-right))}}
 </style></head><body>
 <div id="app"></div>
 <script>
@@ -568,7 +573,7 @@ function credentialFormMarkup(add=false){return `<form class="login login-provid
   <p class="hint">第三方邮件客户端。凭证仅用于连接所选邮箱服务商。</p></form>`}
 function loginView(msg="",previousEmail=""){
  ++listEpoch;++detailEpoch;app.classList.remove("is-reading");document.querySelector(".scrim")?.remove();closeCompose(true);
- app.innerHTML=`<div class="login-wrap">${credentialFormMarkup()}</div>`;
+ app.innerHTML=`<div class="login-wrap"><div class="source-login">${credentialFormMarkup()}<a class="source-link" href="https://github.com/Mr-YuHengLi/OpenAIGE-Mail" target="_blank" rel="noopener noreferrer">源代码 · AGPL-3.0</a></div></div>`;
  bindMailCredentials($("#loginForm"),msg,previousEmail,"/api/login",d=>beginMailbox(d.email))
 }
 function bindMailCredentials(form,msg,previousEmail,endpoint,complete,onBusy=()=>{}){
@@ -882,6 +887,7 @@ function shell(){++listEpoch;++detailEpoch;app.classList.remove("is-reading");do
     <button type="button" class="icon-btn" id="refreshBtn" onclick="listView(true)" aria-label="刷新邮件" title="刷新">${ic("refresh")}</button>
    </div></div>
    <div class="selbar" id="selbar"></div>
+   <div class="source-list"><a class="source-link" href="https://github.com/Mr-YuHengLi/OpenAIGE-Mail" target="_blank" rel="noopener noreferrer">源代码 · AGPL-3.0</a></div>
    <p id="mailListNote" class="mail-list-note" role="status" hidden></p>
    <div class="rows" id="rows"></div>
    <div class="pager" id="pager" style="display:none"></div>
