@@ -1,6 +1,6 @@
 
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8">
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="oa-webmail-build" content="__OA_WEBMAIL_BUILD__">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="color-scheme" content="light">
 <title>Openaige 邮箱</title>
@@ -1397,8 +1397,172 @@ html,body{max-width:100%;overscroll-behavior:none}
  .account-sheet .account-sheet-list{max-height:none}
 }
 
+/* Reader subject is compact and readable independently of sender HTML typography. */
+.detail>h1{font-size:clamp(22px,2.5vw,27px);line-height:1.28;letter-spacing:-.025em;overflow-wrap:anywhere}
+@media(max-width:899px){
+ .detail>h1{font-size:clamp(18px,5.1vw,21px);line-height:1.35;margin-bottom:14px;letter-spacing:-.012em}
+ .detail #mbody>.mbody{font-size:16px;line-height:1.62;overflow-wrap:anywhere}
+ .detail #mbody .mail-layout-table{max-width:100%}
+ .detail #mbody :where(p,div,td,th){overflow-wrap:anywhere}
+}
+/* Keep the reader controls separate from the original mail layout. */
+.readbar .reader-languagebar .reader-segments{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:3px;gap:1px;border-radius:12px;background:#eef0f5}
+.readbar .reader-segments button{min-width:52px;min-height:30px;padding:0 10px;border-radius:9px;line-height:1.3;font-size:13px;font-weight:560;color:#495567}
+.readbar .reader-segments button[aria-pressed=true]{background:#fff;color:#1261bb;box-shadow:0 1px 4px #20385a26}
+.readbar .reader-segments button[aria-busy=true]{color:var(--oa-blue)}
+.detailpane .detail>h1{max-width:100%;font-size:clamp(21px,2vw,25px);font-weight:670;line-height:1.33;letter-spacing:-.02em;text-wrap:pretty;margin:0 0 15px}
+.detailpane .detail .sender{gap:10px;padding-bottom:15px;margin-bottom:18px}
+.detailpane .detail .sender .from{font-size:15px;line-height:1.4}
+.detailpane .detail .sender .meta,.detailpane .detail .sender .when,.detailpane .sender .mail-owner{font-size:12px;color:#667283;line-height:1.5;overflow-wrap:anywhere}
+.detailpane .detail-scroll{scroll-padding-block:14px;-webkit-overflow-scrolling:touch}
+.detailpane .mbody .mail-cid-slot{max-width:100%;vertical-align:middle}
+.detailpane .mbody .mail-cid-slot img{display:inline-block;max-width:100%;height:auto;vertical-align:middle}
+.detailpane .mbody .mail-inline-image{background:var(--oa-tint);border-radius:12px;font-weight:500;padding:6px 12px;min-width:44px}
+.detailpane .mbody .mail-image-alt{color:var(--oa-meta);font-size:.84em}
+.detailpane #phoneReadActions{border:0;background:transparent;padding:5px max(16px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.detailpane #phoneReadActions>.actions{border-radius:23px;border:1px solid #dfe6ef;box-shadow:0 4px 14px #1d355511,0 1px 3px #20365808;padding:2px 6px;max-width:500px;background:#fff;align-items:center}
+.detailpane #phoneReadActions .act-btn{min-height:44px;color:#1466c5;border-radius:20px}
+.detailpane #phoneReadActions .act-btn.is-delete{color:#d72d3b}
+.detailpane #phoneReadActions .act-btn.is-delete:hover{background:#fff0f2}
+.detailpane #phoneReadActions .act-btn:disabled{opacity:.48}
+.detailpane #phoneReadActions .act-btn .ic{width:21px;height:21px;stroke-width:1.7}
+@media(max-width:899px){
+ .workspace.reading .detailpane{min-height:0}
+ .detailpane .readbar{min-height:49px;gap:4px;padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right))}
+ .readbar .reader-languagebar .reader-segments{position:relative;padding:2px}
+ .readbar .reader-segments button{min-width:clamp(43px,13vw,53px);min-height:31px;padding:0 7px;font-size:13px;position:relative}
+ .readbar .reader-segments button:after{content:"";position:absolute;inset:-6px 0}
+ .detailpane .readbar .reader-controls{gap:3px}
+ .readbar .reader-controls .toolbar-current{display:none}
+ .readbar #readBack{max-width:calc(100% - 202px)}
+ .detailpane .detail{padding-top:16px}
+ .detailpane .detail>h1{font-size:clamp(17px,4.85vw,20px);margin-bottom:13px;letter-spacing:-.01em}
+ .detailpane .detail .sender{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:3px 9px;padding-bottom:12px;margin-bottom:16px}
+ .detailpane .detail .sender .avatar{grid-row:1/3;width:34px;height:34px}
+ .detailpane .detail .sender .info{display:contents}
+ .detailpane .sender .info .from{grid-column:2;grid-row:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .detailpane .detail .sender .when{grid-column:3;grid-row:1;align-self:center;font-size:11px;white-space:nowrap}
+ .detailpane .sender .info .meta,.detailpane .sender .info .mail-owner{grid-column:2/4;white-space:normal}
+ .detailpane .detail #mbody>.mbody{font-size:16px;line-height:1.6}
+ .detailpane .detail #mbody .mbody :where(h1,h2){font-size:1.18em;line-height:1.37}
+ .detailpane #phoneReadActions>.actions{max-width:345px;border-radius:26px}
+ .detailpane #phoneReadActions .act-btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .detailpane #phoneReadActions .act-btn{min-width:44px}
+ .detailpane>#mailTranslateStatus{font-size:12px;padding-block:5px;max-height:24dvh;overflow-y:auto}
+}
+@media(max-height:480px){
+ .detailpane .readbar{min-height:44px;padding-block:2px}
+ .detailpane #phoneReadActions{padding-block:2px max(3px,env(safe-area-inset-bottom))}
+ .detailpane #phoneReadActions .actions{padding-block:0}
+ .detailpane .detail{padding-top:10px}
+}
+</style><style id="oa-webmail-build-style">
+/* Version detail is visible only in login/More; update prompt appears only for stale, safe pages. */
+.oa-build-footer{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 9px;padding:10px 12px;margin-top:4px;color:#667085;font-size:11px;line-height:1.35}
+.oa-build-check,.oa-build-update button{appearance:none;border:0;background:transparent;color:#1767bd;font:inherit;font-weight:600;cursor:pointer;padding:7px 8px;border-radius:7px}
+.oa-build-check:hover,.oa-build-update button:hover{background:#e6f1fc}
+.oa-build-check:disabled,.oa-build-update button:disabled{color:#98a2b3;cursor:default;background:transparent}
+.oa-build-note{flex-basis:100%;text-align:center}
+.oa-build-note:empty{display:none}
+.oa-build-update{position:fixed;right:18px;bottom:18px;display:flex;gap:8px;align-items:center;padding:7px 8px 7px 13px;border:1px solid #d9e4f0;border-radius:12px;background:#fff;color:#344054;font-size:12px;box-shadow:0 4px 18px #12223b16;z-index:1000;max-width:calc(100% - 28px)}
+.oa-build-update[hidden]{display:none}
+@media(max-width:760px){.oa-build-update{right:12px;bottom:calc(68px + env(safe-area-inset-bottom, 0px));font-size:12px}}
 </style></head><body>
 <div id="app"></div>
+<script>
+/* Same-origin web UI build detection. No automatic navigation and no mailbox data. */
+(function(global){
+"use strict";
+const current=document.querySelector('meta[name="oa-webmail-build"]')?.content||"";
+const valid=/^[0-9a-f]{12}$/.test(current)&&["/","/index.html"].includes(location.pathname);
+const controls=new Set();
+let latest="",status="",pendingWrites=0,checking=null,lastCheck=0,banner=null;
+const changed=()=>valid&&!!latest&&latest!==current;
+function safe(){
+ if(pendingWrites||global.readerRefreshBusy?.()||document.visibilityState==="hidden"||
+    document.querySelector("#composeOverlay, #mailAccounts, form[aria-busy='true'], #workspace.is-selecting"))return false;
+ // Never discard entered credentials; inspect only whether these existing fields are nonempty.
+ const form=document.querySelector("#loginForm");
+ return !form||!form.querySelector("#em")?.value?.length&&!form.querySelector("#pw")?.value?.length
+}
+function paint(){
+ if(!valid)return;
+ const stale=changed(),canRefresh=safe();
+ if(banner){
+  banner.hidden=!stale||!canRefresh;
+  banner.querySelector("button").disabled=!canRefresh
+ }
+ for(const c of controls){
+  if(!c.parent.isConnected){controls.delete(c);continue}
+  c.version.textContent="网页版本 "+current+(stale?" · 新版 "+latest:"");
+  c.button.textContent=stale?"刷新网页":checking?"检查中…":"检查更新";
+  c.button.disabled=!!checking||stale&&!canRefresh;
+  const note=stale?(canRefresh?"有新版可用":"完成当前操作后刷新"):status;
+  if(c.note.textContent!==note)c.note.textContent=note
+ }
+}
+function refresh(){
+ // Only invoked by an explicit user click. Recheck the live write/compose state at click time.
+ if(!changed()||!safe()){paint();return false}
+ global.location.reload();return true
+}
+function beginRequest(method){
+ if(/^(GET|HEAD)$/i.test(String(method||"GET")))return ()=>{};
+ pendingWrites++;paint();let ended=false;
+ return ()=>{if(!ended){ended=true;pendingWrites=Math.max(0,pendingWrites-1);paint()}}
+}
+async function check(explicit=false){
+ if(!valid||document.visibilityState==="hidden")return;
+ if(checking)return checking;
+ if(!explicit&&Date.now()-lastCheck<15000)return;
+ lastCheck=Date.now();const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),4000);
+ const run=(async()=>{
+  try{
+   const r=await fetch("/api/ui-version",{method:"GET",cache:"no-store",credentials:"omit",
+    mode:"same-origin",redirect:"error",referrerPolicy:"no-referrer",signal:controller.signal,
+    headers:{Accept:"application/json"}});
+   if(!r.ok||r.redirected||!String(r.headers.get("Content-Type")||"").toLowerCase().includes("application/json"))throw new Error("version response");
+   const size=Number(r.headers.get("Content-Length")||0);if(size>512)throw new Error("version response");
+   const raw=await r.text();if(raw.length>512)throw new Error("version response");
+   const d=JSON.parse(raw);if(!d||typeof d.build!=="string"||!(/^[0-9a-f]{12}$/).test(d.build))throw new Error("version response");
+   latest=d.build;status=explicit&&latest===current?"已是最新":""
+  }catch{if(explicit)status="暂时无法检查更新"}
+  finally{clearTimeout(timeout)}
+ })();
+ checking=run;paint();
+ await run;if(checking===run)checking=null;paint()
+}
+function mount(parent){
+ if(!valid||!parent||parent.querySelector(".oa-build-footer"))return;
+ const box=document.createElement("div");box.className="oa-build-footer";
+ const version=document.createElement("span"),button=document.createElement("button"),note=document.createElement("span");
+ version.className="oa-build-version";button.type="button";button.className="oa-build-check";
+ note.className="oa-build-note";note.setAttribute("role","status");
+ button.addEventListener("click",()=>changed()?refresh():void check(true));
+ box.append(version,button,note);parent.append(box);
+ controls.add({parent:box,version,button,note});paint()
+}
+function start(){
+ if(!valid||banner)return;
+ banner=document.createElement("aside");banner.id="oaBuildUpdate";banner.className="oa-build-update";banner.hidden=true;
+ const label=document.createElement("span"),button=document.createElement("button");
+ label.textContent="发现网页新版本";label.setAttribute("role","status");
+ button.type="button";button.textContent="刷新网页";button.addEventListener("click",refresh);
+ banner.append(label,button);document.body.append(banner);
+ // Observe only direct body-level overlays/modal creation; no message-body observer or content access.
+ const observer=new MutationObserver(paint);observer.observe(document.body,{childList:true});
+ document.addEventListener("input",e=>{if(e.target?.closest?.("#loginForm"))paint()},{passive:true});
+ document.addEventListener("visibilitychange",()=>{paint();if(!document.hidden)void check()});
+ global.addEventListener("focus",()=>{paint();void check()});
+ global.addEventListener("pageshow",()=>{paint();void check()});
+ setInterval(()=>{if(!document.hidden){paint();void check()}},60000);
+ void check()
+}
+global.OAMailBuild=Object.freeze({mount,beginRequest,check,refresh});
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start()
+})(window);
+</script>
 <script>
 /* Browser-owned static language pack. Never download automatically; never cache mail.
  * Worker and static file path pinned; no third-party runtime/CDN or model registry.
@@ -1524,7 +1688,7 @@ const AVAIL=new Set(["available","downloadable","downloading","unavailable"]);
 const TARGET="zh", BATCH=12000, CHUNK=450;
 const BLOCK=new Set("P DIV H1 H2 H3 H4 H5 H6 LI UL OL BR HR TR TD TH TABLE CAPTION PRE BLOCKQUOTE CENTER".split(" "));
 const SKIP=new Set("BUTTON IMG SCRIPT STYLE TEMPLATE SVG INPUT TEXTAREA SELECT".split(" "));
-const PROTECTED=/(?:https?:\/\/[^\s<>]+|mailto:[^\s<>]+|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\b(?=[A-Z0-9-]{5,24}\b)(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9-]+\b|\b\d{4,12}\b)/ig;
+const PROTECTED=/(?:https?:\/\/[^\s<>"']+|mailto:[^\s<>]+|[A-Z0-9._%+-]{1,254}@[A-Z0-9.-]{1,253}\.[A-Z]{2,}|\b(?:[a-z0-9-]{1,63}\.){1,16}[a-z]{2,63}(?:\/[^\s<>"']*)?|\b(?=[a-z0-9_-]{2,80}\b)(?=[a-z0-9_-]*\d)[a-z0-9_-]+\b|[\p{N}]+(?:[.,:/-][\p{N}]+)*%?)/giu;
 function abortIf(signal){if(signal?.aborted)throw new DOMException("Canceled","AbortError")}
 function normalizedLang(raw){
  if(typeof raw!=="string")return "";
@@ -1533,24 +1697,52 @@ function normalizedLang(raw){
  if(s==="zh"||s.startsWith("zh-"))return "zh";
  const first=s.split("-")[0];return LANGS.has(first)?first:""
 }
-function sourceText(body){
- if(!body)return "";
- // Use the existing hardened original DOM, never re-parse or change sender HTML.
- const out=[];
- function visit(node){
-  if(node.nodeType===3){out.push(node.nodeValue||"");return}
-  if(node.nodeType!==1||SKIP.has(node.tagName)||node.hidden||
-      node.getAttribute?.("aria-hidden")==="true")return;
-  if(node.tagName==="BR"||node.tagName==="HR"){out.push("\n");return}
-  if(BLOCK.has(node.tagName))out.push(node.tagName==="TD"||node.tagName==="TH"?"\t":"\n");
-  for(const c of node.childNodes)visit(c);
-  if(BLOCK.has(node.tagName))out.push(node.tagName==="TD"||node.tagName==="TH"?"\t":"\n")
+function textNodes(roots){
+ // Work on the sanitized live DOM only. Never translate controls, labels,
+ // images, hidden content or code. Sender HTML is never parsed a second time.
+ const nodes=[],stack=Array.from(roots).filter(Boolean).reverse();
+ let count=0,units=0;
+ while(stack.length){
+  const node=stack.pop();
+  if(++count>50000)throw new RangeError("Document too complex");
+  if(node.nodeType===3){
+   if(node.data.trim()){
+    units+=node.length;
+    if(nodes.length>=8000||units>2200000)throw new RangeError("Document too large");
+    nodes.push(node)
+   }
+   continue
+  }
+  if(node.nodeType!==11){
+   if(node.nodeType!==1||SKIP.has(node.tagName)||node.hidden||
+     node.matches('code,kbd,samp,var,time,[data-oa-reader-generated],.mail-cid-slot,[aria-hidden="true"],[translate="no"]'))continue
+  }
+  for(let c=node.lastChild;c;c=c.previousSibling)stack.push(c)
  }
- visit(body);return out.join("").trim()
+ return nodes
+}
+function sourceText(body){
+ return textNodes([body]).map(n=>n.data).join("\n").replace(/\u200b|\ufeff/g,"").trim()
 }
 function timezoneAuto(){return new Date().getTimezoneOffset()===-480}
+function languageSample(text){
+ const s=String(text||"");
+ // Include both ends of long messages (e.g. localized header/footer vs English body).
+ return (s.length<=12000?s:s.slice(0,6000)+"\n"+s.slice(-6000)).replace(PROTECTED," ")
+}
+function hasEnglishEvidence(text){
+ const sample=languageSample(text),han=(sample.match(/[\u3400-\u9fff]/g)||[]).length;
+ const common=/^(the|and|your|you|from|to|for|is|of|please|this|that|have|has|had|in|will|are|we|on|code|reset|password|sign|account|security|thank|hello|email|verification|order|been|was|were|can|could|should|not|with|about|as|at|if|by|our|their|an|a|received|updated|subscription|subscriptions|renewal|invoice|confirm|completed|payment|services|service)$/;
+ // Short codes and isolated brand labels are not language evidence; evaluate actual phrases in each paragraph.
+ const lines=sample.split(/[\n\u3002\uff01\uff1f]+/u);
+ return lines.some(line=>{
+  const words=line.toLowerCase().match(/[a-z]+/g)||[];
+  const hits=new Set(words.filter(w=>common.test(w))).size;
+  return words.length>=2&&hits>=2||words.length>=6&&hits>=1
+ })||(!han&&sample.toLowerCase().match(/[a-z]+/g)?.length>=3&&new Set((sample.toLowerCase().match(/[a-z]+/g)||[]).filter(w=>common.test(w))).size>=2)
+}
 function heuristic(text){
- const sample=String(text||"").slice(0,6000).replace(PROTECTED," ");
+ const sample=languageSample(text);
  const n=r=>(sample.match(r)||[]).length;
  if(n(/[\u3040-\u30ff]/g)>=2)return"ja";
  if(n(/[\uac00-\ud7af]/g)>=2)return"ko";
@@ -1558,10 +1750,9 @@ function heuristic(text){
  if(n(/[\u0590-\u05ff]/g)>=5)return"he";
  if(n(/[\u0600-\u06ff]/g)>=5)return"ar";
  if(n(/[\u0e00-\u0e7f]/g)>=5)return"th";
+ if(hasEnglishEvidence(text))return"en";
  if(n(/[\u3400-\u9fff]/g)>n(/[a-z]/gi)*0.8)return"zh";
- const words=sample.toLowerCase().match(/[a-z]+/g)||[];
- const common=new Set(words.filter(w=>/^(the|and|your|you|from|to|for|is|of|please|this|that|have|in|will|are|we|on|code|reset|password|sign|account|security|thank|hello|email|verification|order)$/.test(w)));
- return common.size>=2?"en":""
+ return""
 }
 async function detectSource(text,{signal}={}){
  abortIf(signal);
@@ -1574,29 +1765,33 @@ async function detectSource(text,{signal}={}){
     abortIf(signal);ld=await D.create({signal});abortIf(signal);
     const results=await ld.detect(String(text).slice(0,6000),{signal});abortIf(signal);
     const v=results?.[0], lang=normalizedLang(v?.detectedLanguage);
-    if(lang&&Number(v?.confidence)>=0.65)return lang
+    if(lang&&Number(v?.confidence)>=0.65){
+     // A Chinese greeting or footer must not suppress clearly English paragraphs.
+     return lang==="zh"&&hasEnglishEvidence(text)?"en":lang
+    }
    }
   }catch(e){abortIf(signal)}
   finally{try{ld?.destroy()}catch{}}
  }
  return heuristic(text)
 }
-async function nativeCapability(source="en"){
+async function nativeCapability(source="en",target=TARGET){
  const lang=normalizedLang(source);
- if(lang==="zh")return {state:"not_needed",source:lang,engine:"native"};
+ if(lang===target)return {state:"not_needed",source:lang,engine:"native"};
  const T=global.Translator;
  if(!lang||!T?.availability||!T?.create||global.isSecureContext===false)
   return {state:"unavailable",source:lang,engine:"native"};
  try{
-  const s=await T.availability({sourceLanguage:lang,targetLanguage:TARGET});
+  const s=await T.availability({sourceLanguage:lang,targetLanguage:target});
   return {state:AVAIL.has(s)?s:"unavailable",source:lang,engine:"native"};
  }catch{return {state:"unavailable",source:lang,engine:"native"}}
 }
-async function capability(source="en"){
- const native=await nativeCapability(source);
+async function capability(source="en",target=TARGET){
+ if(!["zh","en"].includes(target))return {state:"unavailable"};
+ const native=await nativeCapability(source,target);
  if(native.state==="available"||native.state==="not_needed")return native;
  const wasm=global.OAMailWasmTranslation;
- if(wasm&&source==="en"){
+ if(wasm&&source==="en"&&target==="zh"){
   const pack=await wasm.capability(source);
   // Installed language pack beats a new native download; otherwise use native if supported.
   if(pack.state==="available"||native.state==="unavailable"&&pack.state==="downloadable")return pack;
@@ -1612,9 +1807,10 @@ function batchEnd(text,start,limit=BATCH){
  let pos=start+cp.slice(0,end).join("").length;
  // Keep complete protected code/address/URL tokens across the batch boundary.
  PROTECTED.lastIndex=0;
- for(const m of text.matchAll(PROTECTED)){
-  if(m.index>=pos)break;
-  if(m.index+m[0].length>pos){pos=m.index>start?m.index:m.index+m[0].length;break}
+ for(const m of text.slice(start,Math.min(text.length,pos+32001)).matchAll(PROTECTED)){
+  const at=start+m.index;
+  if(at>=pos)break;
+  if(at+m[0].length>pos){pos=at>start?at:at+m[0].length;break}
  }
  return pos
 }
@@ -1643,31 +1839,33 @@ function pieces(text){
  }
  plain(text.slice(p));return out
 }
-async function translate(text,{source="en",start=0,automatic=false,allowDownload=false,signal,onProgress}={}){
+async function translate(text,{source="en",target=TARGET,segments=null,start=0,automatic=false,allowDownload=false,signal,onProgress}={}){
  abortIf(signal);text=String(text||"");
  if(!Number.isSafeInteger(start)||start<0||start>text.length)throw new RangeError("Invalid offset");
  if(automatic&&!timezoneAuto())return {status:"manual_required",source:"",text:"",nextOffset:start,done:false};
  const lang=normalizedLang(source);
- if(lang==="zh")return {status:"not_needed",source:lang,text:"",nextOffset:text.length,done:true};
- const cap=await capability(lang);abortIf(signal);
+ if(lang===target)return {status:"not_needed",source:lang,text:"",nextOffset:text.length,done:true};
+ const cap=await capability(lang,target);abortIf(signal);
  if(cap.state==="unavailable")return {status:"unavailable",source:lang,text:"",nextOffset:start,done:false};
  if(cap.state!=="available"&&(automatic||!allowDownload))return {status:"download_required",source:lang,text:"",nextOffset:start,done:false};
  let instance;
  try{
   instance=cap.engine==="wasm"?await global.OAMailWasmTranslation.create({source:lang,automatic,allowDownload,signal,onProgress}):await global.Translator.create({
-   sourceLanguage:lang,targetLanguage:TARGET,signal,
+   sourceLanguage:lang,targetLanguage:target,signal,
    monitor(m){m.addEventListener("downloadprogress",e=>{if(!signal?.aborted)onProgress?.({phase:"download",loaded:Number(e.loaded)})})}
   });
   abortIf(signal);
-  const end=batchEnd(text,start), work=pieces(text.slice(start,end));
-  let output="",changed=0; 
+  const end=batchEnd(text,start);
+  const rows=segments||[text.slice(start,end)],outputs=[];
+  let changed=0;
   async function convert(s,depth=0){
    abortIf(signal);
    if(!/[\p{L}]/u.test(s)||!s.trim())return s;
-   const match=s.match(/^(\s*)([\s\S]*?)(\s*)$/),mid=match[2];
+   const match=s.match(/^([\s.,:;!?]*)([\s\S]*?)(\s*)$/),mid=match[2];
    if(!mid)return s;
    // Already-Chinese segments remain untouched in mixed English/Chinese email.
-   if(lang==="en"&&heuristic(mid)==="zh")return s;
+   if(lang==="en"&&/[\u3400-\u9fff]/u.test(mid)&&!hasEnglishEvidence(mid))return s;
+   if(lang==="zh"&&!/[\u3400-\u9fff]/u.test(mid))return s;
    if(instance.measureInputUsage&&Number.isFinite(instance.inputQuota)){
     const usage=await instance.measureInputUsage(mid,{signal});
     abortIf(signal);
@@ -1679,21 +1877,30 @@ async function translate(text,{source="en",start=0,automatic=false,allowDownload
    }
    const result=await instance.translate(mid,{signal});abortIf(signal);
    if(typeof result!=="string"||!result.trim())throw new Error("Empty translation");
+   if(result.length>Math.max(512,mid.length*8)||/[\u0000\u202a-\u202e\u2066-\u2069]/u.test(result))throw new Error("Unsafe result");
+   // Do not introduce a link, mailbox, numeric code or order reference
+   // invented by an engine into a segment that contained none.
+   PROTECTED.lastIndex=0;
+   if(PROTECTED.test(result)){PROTECTED.lastIndex=0;return s}
    if(result.trim()!==mid.trim())changed++;
    return match[1]+result+match[3]
   }
-  for(let i=0;i<work.length;i++){
-   abortIf(signal);const x=work[i];output+=x.keep?x.text:await convert(x.text);
-   onProgress?.({phase:"translation",completed:i+1,total:work.length})
+  for(let i=0;i<rows.length;i++){
+   abortIf(signal);
+   let out="";
+   for(const piece of pieces(rows[i]))out+=piece.keep?piece.text:await convert(piece.text);
+   outputs.push(out);
+   onProgress?.({phase:"translation",completed:i+1,total:rows.length})
   }
   abortIf(signal);
-  return {status:changed?"translated":"not_needed",source:lang,target:TARGET,engine:cap.engine,text:output,nextOffset:end,done:end===text.length}
+  return {status:changed?"translated":"not_needed",source:lang,target,engine:cap.engine,
+   text:segments?undefined:outputs[0],segments:segments?outputs:undefined,nextOffset:end,done:end===text.length}
  }catch(e){
   abortIf(signal);
   return {status:e?.name==="NotAllowedError"?"download_required":"failed",source:lang,text:"",nextOffset:start,done:false}
  }finally{try{instance?.destroy()}catch{}}
 }
-global.OAMailBrowserTranslation=Object.freeze({capability,detectSource,sourceText,timezoneAuto,translate})
+global.OAMailBrowserTranslation=Object.freeze({capability,detectSource,sourceText,textNodes,timezoneAuto,translate,batchEnd})
 })(globalThis);
 
 
@@ -1735,8 +1942,8 @@ const ic=(n,cls="ic")=>`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="tru
 let me=null,folder="inbox",page=1,query="",unread=0,selected=new Map(),cur=null,curUid=null,total=0,pages=1,listEpoch=0,detailEpoch=0;
 const FOLDERS=[["inbox","收件箱","inbox"],["sent","发件箱","sent"],["drafts","草稿箱","draft"],["trash","回收站","trash"]];
 const fname=k=>(FOLDERS.find(f=>f[0]===k)||[])[1]||k;
-async function api(path,opt={}){const r=await fetch(path,{...opt,cache:"no-store",credentials:"same-origin",headers:{"Content-Type":"application/json",...(opt.headers||{})}});
- const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(d.error||("请求失败 "+r.status));e.status=r.status;e.code=typeof d.code==="string"?d.code:typeof d.error==="string"?d.error:"";throw e}return d}
+async function api(path,opt={}){const finish=globalThis.OAMailBuild?.beginRequest(opt.method)||(()=>{});try{const r=await fetch(path,{...opt,cache:"no-store",credentials:"same-origin",headers:{"Content-Type":"application/json",...(opt.headers||{})}});
+ const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(d.error||("请求失败 "+r.status));e.status=r.status;e.code=typeof d.code==="string"?d.code:typeof d.error==="string"?d.error:"";throw e}return d}finally{finish()}}
 function toast(msg){const t=document.createElement("div");t.className="toast";t.textContent=msg;
  document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
 const AV_COLORS=["#5e5ce6","#bf5af2","#ff6482","#ff9f0a","#30d158","#64d2ff","#0a84ff","#ac8e68","#ff375f","#32ade6"];
@@ -1802,6 +2009,7 @@ function loginView(msg="",previousEmail=""){
  refreshAccountViewport();
  ++listEpoch;++detailEpoch;app.classList.remove("is-reading");document.querySelector(".scrim")?.remove();closeCompose(true);
  app.innerHTML=`<div class="login-wrap"><div class="source-login">${credentialFormMarkup()}<a class="source-link" href="https://github.com/Mr-YuHengLi/OpenAIGE-Mail" target="_blank" rel="noopener noreferrer">源代码 · AGPL-3.0</a></div></div>`;
+ globalThis.OAMailBuild?.mount(app.querySelector(".source-login"));
  bindMailCredentials($("#loginForm"),msg,previousEmail,"/api/login",d=>beginMailbox(d.email))
 }
 function bindMailCredentials(form,msg,previousEmail,endpoint,complete,onBusy=()=>{}){
@@ -1992,6 +2200,7 @@ function dismissMailAccounts(force=false,restore=true){
  return true
 }
 function clearWorkspaceView(msg=""){
+ ++mailboxEntryEpoch;
  closeMoreMail(false);
  clearLocalTranslationSession();
  dismissMailAccounts(true,false);accountBusy=false;mailWorkspace=null;workspaceAvailable=false;activeMember="";allInbox=false;me=null;
@@ -2194,7 +2403,8 @@ async function openMailAccounts(){
   accountBusy=true;const initialFolder=folder,initialEmail=me;
   try{
    const d=await workspaceMutation("/api/workspace/start",{});
-   const m=d.members?.find(x=>x.email===initialEmail);installWorkspace(d,m?.id||"");
+   const m=d.members?.find(x=>x.email===initialEmail);
+   if(!m||me!==initialEmail||!installWorkspace(d,m.id)||me!==initialEmail)throw new Error("邮箱状态变化，请刷新后核对。");
    if(!me){clearWorkspaceView("登录已结束，请重新登录。");return}
    if(phoneMailboxes){renderFolders();phoneShellState()}else displayScope(initialFolder)
   }catch(e){toast(e.message);return}
@@ -2219,33 +2429,76 @@ async function openMailAccounts(){
   else{renderFolders();drawAccountSheet()}
  }).catch(()=>{})
 }
-async function beginMailbox(email){
- me=email;workspaceAvailable=false;
+let mailboxEntryEpoch=0;
+function checkedUpgrade(data,identity,prior){
+ const w=parseMailWorkspace(data),m=w.members[0];
+ if(w.members.length!==1||w.version!==1||!m||m.email!==identity.email||m.provider!==identity.provider||
+    !/^[a-f0-9]{64}$/.test(w.csrf)||prior&&(prior.csrf!==w.csrf||prior.members[0].id!==m.id))
+  throw new Error("登录邮箱已变化，请刷新核对。");
+ return w
+}
+async function upgradeMailbox(identity){
+ if(!identity?.provider||!(/^[0-9]{10}\.[a-f0-9]{64}$/).test(identity.upgrade_csrf||""))return null;
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
  try{
-  const d=await api("/api/workspace");workspaceAvailable=true;
-  if(d.members?.length){
-   const matching=d.members.find(m=>m.email===email);
-   if(!installWorkspace(d,matching?.id||"")||!me)throw new Error("没有收到邮箱连接状态，请重新登录。")
+  let first;
+  try{
+   const d=await api("/api/workspace/start",{method:"POST",mode:"same-origin",redirect:"error",signal:controller.signal,
+     headers:{"X-Webmail-Upgrade":"single-v1","X-Webmail-CSRF":identity.upgrade_csrf},body:"{}"});
+   first=checkedUpgrade(d,identity)
+  }catch(e){
+   // A second tab may have won the exchange. Only re-read; never repeat this POST.
+   if(e.status!==409||!["session_changed","upgrade_already_started"].includes(e.code))throw e
   }
- }catch(e){
-  if(e.status===401||e.status===409)workspaceAvailable=true;
-  else if(![404,405].includes(e.status)){clearWorkspaceView(e.message);return}
+  const actual=await api("/api/workspace",{mode:"same-origin",redirect:"error",signal:controller.signal});
+  checkedUpgrade(actual,identity,first);
+  return actual
+ }finally{clearTimeout(timeout)}
+}
+async function beginMailbox(email,identity=null,available=false){
+ const epoch=++mailboxEntryEpoch;
+ me=email;workspaceAvailable=false;
+ const current=()=>mailboxEntryEpoch===epoch&&me===email;
+ try{
+  let w;
+  if(identity)workspaceAvailable=available;
+  else try{w=await api("/api/workspace");workspaceAvailable=true}
+  catch(e){
+   if(e.status===401)workspaceAvailable=true;
+   else if(![404,405].includes(e.status))throw e
+  }
+  if(!current())return;
+  if(workspaceAvailable&&!w){
+   const own=identity||await api("/api/me");
+   if(!current())return;
+   if(!own||own.email!==email)throw new Error("登录邮箱已变化。");
+   w=await upgradeMailbox(own);
+   if(!current())return
+  }
+  if(w){
+   const matching=w.members?.find(m=>m.email===email);
+   if(!matching||identity&&matching.provider!==identity.provider||!installWorkspace(w,matching.id)||me!==email)throw new Error("邮箱状态已变化。")
+  }
+  allInbox=false;showDefaultMailbox()
+ }catch{
+  if(current())clearWorkspaceView("邮箱会话已变化。请刷新后核对账号，或重新登录。")
  }
- allInbox=false;showDefaultMailbox()
 }
 async function enterMailApp(){
+ let canUpgrade=false;
  try{
   try{
    const w=await api("/api/workspace");
    if(w.members?.length){
     workspaceAvailable=true;installWorkspace(w,"");showDefaultMailbox();return
    }
-  }catch(e){if(![401,404,405,409].includes(e.status))throw e}
+  }catch(e){if(![401,404,405,409].includes(e.status))throw e;canUpgrade=e.status===401}
   const d=await api("/api/me");
-  if(d.email)await beginMailbox(d.email);else loginView()
+  if(d.email)await beginMailbox(d.email,d,canUpgrade);else loginView()
  }catch(e){loginView(e.status===401?"":e.message)}
 }
 async function logout(){
+ ++mailboxEntryEpoch;
  try{await workspaceMutation("/api/logout",{});clearWorkspaceView()}
  catch(e){toast(e.message)}
 }
@@ -2555,7 +2808,7 @@ function openMoreMail(button){
   body.append(section)
  }
  menuOrigin=button;button?.setAttribute("aria-expanded","true");
- document.body.append(dialog);dialog.showModal();
+ document.body.append(dialog);dialog.showModal();globalThis.OAMailBuild?.mount(body);
  dialog.querySelector("[data-more-close]").onclick=()=>closeMoreMail();
  dialog.addEventListener("cancel",e=>{e.preventDefault();closeMoreMail()});
  dialog.addEventListener("click",e=>{if(e.target!==dialog)return;
@@ -2563,7 +2816,7 @@ function openMoreMail(button){
  })
 }
 function primaryReaderCommand(ref){
- const btn=(label,icon,call,title=label)=>`<button type="button" class="act-btn" onclick="${call}" aria-label="${title}" title="${title}">${ic(icon)}<span>${label}</span></button>`;
+ const btn=(label,icon,call,title=label)=>`<button type="button" class="act-btn${icon==="trash"?" is-delete":""}" onclick="${call}" aria-label="${title}" title="${title}">${ic(icon)}<span>${label}</span></button>`;
  if(allInbox)return btn("在所属邮箱打开","inbox","openInOwner()");
  if(!fixedFolderKey(ref.folder))return '<span class="folder-readonly-note">仅查看，不更改邮件状态</span>';
  if(ref.folder==="drafts")return btn("删除草稿","trash","actOnOpen('delete_draft')")+btn("编辑草稿","draft","editDraft()");
@@ -2971,6 +3224,11 @@ function cidRasterDimensions(bytes,type){
  return null
 }
 async function fetchMailCidRaster(reader,job,controller){
+ if(job.src.startsWith("data:")){
+  const comma=job.src.indexOf(","),type=job.src.slice(5,job.src.indexOf(";")).toLowerCase();
+  const bytes=Uint8Array.from(atob(job.src.slice(comma+1)),c=>c.charCodeAt(0));
+  return checkedMailRaster(reader,job,controller,new Blob([bytes],{type}),type)
+ }
  const response=await fetch(job.src,{method:"GET",cache:"no-store",credentials:"same-origin",mode:"same-origin",redirect:"error",referrerPolicy:"no-referrer",signal:controller.signal});
  const type=(response.headers.get("Content-Type")||"").split(";",1)[0].trim().toLowerCase();
  const length=response.headers.get("Content-Length");
@@ -2991,7 +3249,9 @@ async function fetchMailCidRaster(reader,job,controller){
   add(new Uint8Array(await response.arrayBuffer()))
  }
  if(!size)throw new Error("cid empty");
- const blob=new Blob(chunks,{type});
+ return checkedMailRaster(reader,job,controller,new Blob(chunks,{type}),type)
+}
+async function checkedMailRaster(reader,job,controller,blob,type){
  if(!cidRasterSignature(new Uint8Array(await blob.slice(0,256).arrayBuffer()),type))throw new Error("cid image type");
  // The aggregate pixel check is reserved synchronously before any decoder sees this image.
  // Copy at most the existing 5 MiB byte cap; never follow nested resources.
@@ -3050,29 +3310,33 @@ function scheduleMailCidViewport(reader){
 }
 function startMailCidViewport(reader){
  if(!mailCidReaderCurrent(reader))return;
- const root=$("#detailScroll")||null;
+ const root=$("#detailScroll")||null,target=root||window,visual=window.visualViewport;
+ let frame=0;
+ const scan=()=>{
+  frame=0;if(!mailCidReaderCurrent(reader))return;
+  const bounds=root?.getBoundingClientRect()||{top:0,bottom:innerHeight,left:0,right:innerWidth};
+  const top=Math.max(bounds.top,visual?.offsetTop||0),bottom=Math.min(bounds.bottom,(visual?.offsetTop||0)+(visual?.height||innerHeight));
+  for(const job of reader.jobs.values()){
+   const box=job.slot.getBoundingClientRect();
+   job.near=box.width>0&&box.height>0&&bottom>top&&box.bottom>=top-300&&box.top<=bottom+300;
+   if(job.near)job.lastSeen=Date.now()
+  }
+  scheduleMailCidViewport(reader)
+ };
+ const request=()=>{if(!frame)frame=requestAnimationFrame(scan)};
+ // Safari may deliver an observer callback only once layout settles. A real
+ // geometry scan on mount/scroll/resize prevents visible table images stalling.
  if(typeof IntersectionObserver==="function"){
-  reader.observer=new IntersectionObserver(entries=>{
-   if(!mailCidReaderCurrent(reader))return;
-   for(const entry of entries){const job=reader.jobs.get(entry.target);if(job){job.near=entry.isIntersecting;if(job.near)job.lastSeen=Date.now()}}
-   scheduleMailCidViewport(reader)
-  },{root,rootMargin:"300px 0px",threshold:0});
-  for(const job of reader.jobs.values())reader.observer.observe(job.slot)
- }else{
-  let frame=0;
-  const scan=()=>{
-   frame=0;if(!mailCidReaderCurrent(reader))return;
-   const bounds=root?.getBoundingClientRect()||{top:0,bottom:innerHeight};
-   for(const job of reader.jobs.values()){
-    const box=job.slot.getBoundingClientRect();job.near=box.bottom>=bounds.top-300&&box.top<=bounds.bottom+300;
-    if(job.near)job.lastSeen=Date.now()
-   }
-   scheduleMailCidViewport(reader)
-  };
-  const request=()=>{if(!frame)frame=requestAnimationFrame(scan)};
-  const target=root||window;target.addEventListener("scroll",request,{passive:true});window.addEventListener("resize",request,{passive:true});request();
-  reader.stopScan=()=>{if(frame)cancelAnimationFrame(frame);target.removeEventListener("scroll",request);window.removeEventListener("resize",request)}
+  try{
+   reader.observer=new IntersectionObserver(request,{root,rootMargin:"300px 0px",threshold:0});
+   for(const job of reader.jobs.values())reader.observer.observe(job.slot)
+  }catch{reader.observer?.disconnect();reader.observer=null}
  }
+ target.addEventListener("scroll",request,{passive:true});window.addEventListener("resize",request,{passive:true});
+ visual?.addEventListener("resize",request,{passive:true});visual?.addEventListener("scroll",request,{passive:true});
+ reader.recheck=request;
+ reader.stopScan=()=>{if(frame)cancelAnimationFrame(frame);target.removeEventListener("scroll",request);window.removeEventListener("resize",request);visual?.removeEventListener("resize",request);visual?.removeEventListener("scroll",request)};
+ request()
 }
 function pumpMailCidImages(reader){
  if(!mailCidReaderCurrent(reader))return;
@@ -3120,22 +3384,22 @@ function pumpMailCidImages(reader){
 }
 function appendMailBodyImage(to,src,alt,width,m,ref){
  if(!src){
-  if(alt){const label=document.createElement("span");label.className="mail-image-alt";label.textContent=alt;to.append(label)}
+  if(alt){const label=document.createElement("span");label.className="mail-image-alt";label.setAttribute("data-oa-reader-generated","");label.textContent=alt;to.append(label)}
   return
  }
  const image=document.createElement("img");
  image.alt=alt;image.referrerPolicy="no-referrer";image.decoding="async";
  if(/^[1-9]\d{0,3}$/.test(width||""))image.width=Number(width);
  // Embedded data images are already part of the sanitized HTML. Remote URLs are never fetched.
- if(/^data:image\//i.test(src)){image.src=src;to.append(image);return}
- if(!src.startsWith("/api/cid?"))return;
+ const localData=src.startsWith("data:");
+ if(!localData&&!src.startsWith("/api/cid?"))return;
  const reader=mailCidReader;if(!reader||reader.message!==m||reader.ref!==ref)return;
  const slot=document.createElement("span"),button=document.createElement("button");slot.className="mail-cid-slot";
  button.type="button";button.className="act-btn mail-inline-image";if(alt)button.title=alt;
  const job={slot,button,image,src,alt,pending:false,auto:false,loaded:false,near:false,manualOnly:false,failed:false,
-  autoEligible:!!(ref?.member&&cleanUid(ref.validity)),lastSeen:0,residentPixels:0,reservedPixels:0,expectedPixels:0};
+  autoEligible:localData||!!(ref?.member&&cleanUid(ref.validity)),lastSeen:0,residentPixels:0,reservedPixels:0,expectedPixels:0};
  reader.jobs.set(slot,job);
- mailCidButtonState(job,job.autoEligible?"内嵌图片":"显示内嵌图片",false);
+ mailCidButtonState(job,job.autoEligible?"内嵌图片":"显示内嵌图片（需手动）",false);
  button.addEventListener("click",event=>{
   event.preventDefault();event.stopPropagation();
   if(job.pending||!slot.isConnected||!mailCidReaderCurrent(reader))return;
@@ -3150,7 +3414,10 @@ function copyMailBodyNodes(from,to,m,f,ref){
   const name=n.localName;
   if(MAIL_BODY_OMIT.has(name))continue;
   if(name==="img"){
-   appendMailBodyImage(to,mailImageSource(n.getAttribute("src"),m,f,ref),n.getAttribute("alt")||"",n.getAttribute("width"),m,ref);
+   const raw=n.getAttribute("src")||"",src=mailImageSource(raw,m,f,ref),label=n.getAttribute("alt")||"";
+   if(!src&&/^https?:\/\/|^\/\//i.test(raw)){
+    const note=document.createElement("span");note.className="mail-image-alt";note.setAttribute("data-oa-reader-generated","");note.textContent=label?label+"（远程图片已阻止）":"远程图片已阻止";to.append(note)
+   }else appendMailBodyImage(to,src,label,n.getAttribute("width"),m,ref);
    continue
   }
   const tag=name==="font"?"span":name==="center"?"div":name;
@@ -3160,6 +3427,17 @@ function copyMailBodyNodes(from,to,m,f,ref){
   if(/^(ltr|rtl|auto)$/.test(dir||""))el.dir=dir;
   if(name==="center")el.style.textAlign="center";
   else if(/^(left|right|center|justify|start|end)$/i.test(align||""))el.style.textAlign=align.toLowerCase();
+  if(/^(div|p|td|th|h[1-4]|blockquote)$/.test(tag)){
+   const alignment=n.getAttribute("data-oa-align");
+   if(/^(left|right|center|justify|start|end)$/.test(alignment||""))el.style.textAlign=alignment;
+   for(const key of ["padding","margin","padding-top","padding-bottom","margin-top","margin-bottom"]){
+    const hint=n.getAttribute("data-oa-"+key);
+    if(!hint||!/^\d{1,2}( \d{1,2}){0,3}$/.test(hint))continue;
+    const values=hint.split(" ").map(Number);
+    if(key.includes("-")&&values.length!==1)continue;
+    el.style.setProperty(key,values.map((x,i)=>Math.min(x,key.includes("-")||i%2===0&&values.length>1?40:16)+"px").join(" "))
+   }
+  }
   const color=n.getAttribute("color"),bg=n.getAttribute("bgcolor");
   if(/^(?:#[\da-f]{3,8}|[a-z]{1,24})$/i.test(color||""))el.style.color=color;
   if(/^(?:#[\da-f]{3,8}|[a-z]{1,24})$/i.test(bg||""))el.style.backgroundColor=bg;
@@ -3174,7 +3452,7 @@ function copyMailBodyNodes(from,to,m,f,ref){
   // Never place the local image action inside a sender-controlled link.
   if(tag==="a"&&el.querySelector("button")){
    while(el.firstChild)to.append(el.firstChild);
-   if(el.hasAttribute("href")){el.textContent="打开原邮件链接";to.append(el)}
+   if(el.hasAttribute("href")){el.setAttribute("data-oa-reader-generated","");el.textContent="打开原邮件链接";to.append(el)}
    continue
   }
   if(tag==="table"){
@@ -3199,7 +3477,10 @@ function renderMailBody(m,ref=curRef){
  }else{
   const template=document.createElement("template");
   template.innerHTML=String(m.html);
-  copyMailBodyNodes(template.content,body,m,ref?.folder||folder,ref)
+  copyMailBodyNodes(template.content,body,m,ref?.folder||folder,ref);
+  if(!body.textContent.trim()&&!body.querySelector("img,button,table")&&m.text){
+   body.classList.add("mail-plain");body.textContent=String(m.text)
+  }
  }
  mount.replaceChildren(body);startMailCidViewport(reader)
 }
@@ -3212,48 +3493,41 @@ function renderDetail(m,ref){
  const{name,email}=parseAddr(m.from);
  const atts=(Array.isArray(m.attachments)?m.attachments:[]).filter(a=>a&&!a.cid&&Number.isSafeInteger(Number(a.idx))&&Number(a.idx)>=0);
  const owner=memberAccount(ref.member)?.email||"";
- const primary=primaryReaderCommand(ref),translation=readerTranslationMarkup(m,ref);
- const lang=$("#readerLanguageBar"),actions=$("#phoneReadActions");
- if(lang){lang.innerHTML=translation;lang.hidden=!translation}
- const translationStatus=$("#mailTranslateStatus");
- if(translationStatus){
-  translationStatus.textContent=translation?"":mailTranslationAllowed(ref)?"没有可翻译内容，保留原文。":"当前视图仅支持原文。";
-  translationStatus.hidden=!!translation
- }
+ const primary=primaryReaderCommand(ref),actions=$("#phoneReadActions");
  if(actions){actions.innerHTML=primary?`<div class="actions">${primary}</div>`:"";actions.hidden=!primary}
  $("#detailScroll").innerHTML=`<article class="detail">
   <h1>${esc(m.subject)}</h1>
   <div class="sender">${avatarHTML(m.from)}
    <div class="info"><div class="from">${esc(name)}</div>
-    <div class="meta">${esc(email)} · 发给 ${esc(parseAddr(m.to).name||m.to)}${m.cc?` · 抄送 ${esc(m.cc)}`:""}</div>
+    <div class="meta">${esc(email)}${owner&&parseAddr(m.to).email===owner?"":" · 发给 "+esc(parseAddr(m.to).name||m.to)}${m.cc?` · 抄送 ${esc(m.cc)}`:""}</div>
     ${owner?`<div class="mail-owner">所属邮箱：${esc(owner)}</div>`:""}</div>
-   <div class="when">${esc(fmtFull(m.date))}</div></div>
-  <section id="mailCompanion" class="mail-companion" aria-labelledby="mailCompanionTitle" tabindex="-1" hidden>
-   <h2 id="mailCompanionTitle">中文译文</h2><p>机器译文供参考；完整原文、验证码与链接仍在下方。</p>
-   <div id="mailCompanionText" class="mbody mail-plain"></div>
-   <button type="button" class="translation-jump" onclick="chooseMailOriginal(true)">查看完整原文 ↓</button>
-  </section>
-  <p class="reader-original-label" id="readerOriginalLabel" hidden>原始邮件 · 保留完整内容与链接</p>
+   <div class="when" title="${esc(fmtFull(m.date))}">${esc(fmtFull(m.date).replace(new Date().getFullYear()+"年",""))}</div></div>
+
   <div id="mbody" role="region" aria-label="邮件原文" tabindex="-1"></div>
   ${atts.length?`<div class="attachs" id="openMailAttachments">${atts.map(a=>`
    <a class="attach" href="${esc(mailUrl("/api/attachment",ref,{idx:String(Number(a.idx))},true))}">${ic("file")}
     <span class="fn">${esc(a.filename)}</span><span class="sz">${esc(attachmentSize(a))}</span></a>`).join("")}</div>`:""}
  </article>`;
- renderMailBody(m,ref);layoutReaderActions();paintMailTranslation();$("#detailScroll").scrollTop=0;
+ renderMailBody(m,ref);
+ const translation=readerTranslationMarkup(ref),lang=$("#readerLanguageBar"),translationStatus=$("#mailTranslateStatus");
+ if(lang){lang.innerHTML=translation;lang.hidden=!translation}
+ if(translationStatus){
+  translationStatus.textContent=translation?"":mailTranslationStatus||(!mailTranslationAllowed(ref)?"当前视图仅支持原文。":"");
+  translationStatus.hidden=!translationStatus.textContent
+ }
+ layoutReaderActions();paintMailTranslation();$("#detailScroll").scrollTop=0;
  syncLocalReaderTranslation(m,ref)
 }
-let showingZh=false,mailTranslatedText="",mailTranslationStatus="",mailReaderChoice="auto";
-let mailTranslationTextSource="",mailTranslationSource="",mailTranslationOffset=0,mailTranslationDone=false,mailTranslationHadChanges=false;
-let mailDownloadOffer=null,mailSourceOffer=false,mailAutoAttempted=false,mailReadCapability=null;
+let readerTextMap=null,mailTranslationStatus="",mailReaderChoice="auto";
+let mailDownloadOffer=null,mailSourceOffer=null,mailAutoAttempted=false;
 const mailAutoPreferences=new Map();
 function browserTranslationEngine(){return globalThis.OAMailBrowserTranslation||null}
 function cancelBrowserTranslation(){
  const pending=translationPending;translationPending=null;if(pending){clearTimeout(pending.timer);pending.controller.abort()}
 }
 function resetMailTranslation(){
- cancelBrowserTranslation();showingZh=false;mailTranslatedText="";mailTranslationStatus="";mailReaderChoice="auto";
- mailTranslationTextSource="";mailTranslationSource="";mailTranslationOffset=0;mailTranslationDone=false;mailTranslationHadChanges=false;
- mailDownloadOffer=null;mailSourceOffer=false;mailAutoAttempted=false;mailReadCapability=null
+ cancelBrowserTranslation();readerTextMap=null;mailTranslationStatus="";mailReaderChoice="auto";
+ mailDownloadOffer=null;mailSourceOffer=null;mailAutoAttempted=false
 }
 function mailDeviceUtc8(){return new Date().getTimezoneOffset()===-480}
 function localMailKey(member){
@@ -3292,19 +3566,68 @@ function mailTranslationAllowed(ref){
  return !!ref&&(fixedFolderKey(ref.folder)||customFolderKey(ref.folder))&&
   (mailWorkspace?!!(ref.member&&memberAccount(ref.member)&&cleanUid(ref.validity)):!allInbox&&!!me)
 }
-function readerTranslationMarkup(m,ref){
- if(!mailTranslationAllowed(ref)||!(String(m?.text||"").trim()||String(m?.html||"").trim()))return "";
- return `<div class="reader-segments" role="group" aria-label="切换阅读语言">
-   <button id="mailOriginalToggle" type="button" aria-pressed="true" aria-controls="mbody" onclick="chooseMailOriginal(false)">原文</button>
-   <button id="mailTranslateToggle" type="button" aria-pressed="false" aria-controls="mailCompanion" aria-describedby="mailTranslateMeta" onclick="requestMailTranslation()">中文</button>
-  </div>
-  <span class="reader-translation-meta" id="mailTranslateMeta"></span>`
+function readerTranslationMarkup(ref){
+ if(!mailTranslationAllowed(ref)||!browserTranslationEngine())return "";
+ try{
+  const title=$("#detailScroll .detail>h1"),body=$("#mbody .mbody");
+  if(!title||!body)return "";
+  const nodes=browserTranslationEngine().textNodes([title,body]);
+  if(!nodes.some(n=>/\p{L}/u.test(n.data)))return "";
+  const rows=nodes.map(node=>({node,parent:node.parentNode,original:node.data,shown:node.data}));
+  readerTextMap={title,body,rows,source:"",view:"original",cache:new Map()};
+ }catch{
+  mailTranslationStatus="邮件排版过于复杂，已保留原文。";return ""
+ }
+ return '<div class="reader-segments" role="group" aria-label="切换阅读语言">'+
+  '<button id="mailOriginalToggle" type="button" aria-pressed="true" aria-controls="mbody" onclick="chooseMailOriginal()">原文</button>'+
+  '<button id="mailTranslateToggle" type="button" aria-pressed="false" aria-controls="mbody" aria-describedby="mailTranslateMeta" onclick="requestMailTranslation()">中文</button>'+
+  '<button id="mailEnglishToggle" type="button" aria-pressed="false" aria-controls="mbody" aria-describedby="mailTranslateMeta" onclick="requestMailTranslation({target:\'en\'})">英文</button>'+
+  '</div><span class="reader-translation-meta" id="mailTranslateMeta"></span>'
 }
-function resetMailReaderScroll(){const sc=$("#detailScroll");if(sc)sc.scrollTop=0}
-function chooseMailOriginal(focus=false){
- if(!cur||!curRef)return;
- cancelBrowserTranslation();mailReaderChoice="original";showingZh=false;mailTranslationStatus="";paintMailTranslation();
- if(focus)$("#mbody")?.focus({preventScroll:true});resetMailReaderScroll()
+function currentTextMap(map){
+ if(!map||map!==readerTextMap||map.body!==$("#mbody .mbody")||map.title!==$("#detailScroll .detail>h1"))return false;
+ const actual=browserTranslationEngine().textNodes([map.title,map.body]);
+ return actual.length===map.rows.length&&map.rows.every((x,i)=>x.node===actual[i]&&
+   x.node.isConnected&&x.node.parentNode===x.parent&&x.node.data===x.shown)
+}
+function setInlineView(map,target,values){
+ // Check the entire map before touching even one node. No innerHTML, no clone
+ // and no changes to the original message, attributes, links, CID jobs or events.
+ if(!currentTextMap(map)||values&&values.length!==map.rows.length)throw new Error("mapping changed");
+ const scroll=$("#detailScroll"),oldTop=scroll.scrollTop;
+ const visible=oldTop>1?[...map.body.querySelectorAll("p,h1,h2,h3,li,tr,blockquote")].find(n=>n.getBoundingClientRect().bottom>scroll.getBoundingClientRect().top):null;
+ const top=visible?.getBoundingClientRect().top;
+ for(let i=0;i<map.rows.length;i++){
+  const x=map.rows[i],value=values?values[i]:x.original;
+  if(x.shown!==value)x.node.data=value;
+  x.shown=value
+ }
+ map.view=target;
+ $("#mbody").setAttribute("aria-label",target==="original"?"邮件原文":target==="zh"?"邮件中文译文":"邮件英文译文");
+ if(visible)scroll.scrollTop=oldTop+visible.getBoundingClientRect().top-top;
+ if(mailCidReader?.recheck)mailCidReader.recheck()
+}
+function restoreReaderOriginal(){
+ const map=readerTextMap;
+ if(!map)return;
+ try{setInlineView(map,"original")}
+ catch{
+  // If a browser extension changed the tree, never apply a cached translation
+  // to foreign/new nodes. Recreate the original only from the current message.
+  if(cur&&curRef&&map===readerTextMap&&$("#workspace")?.classList.contains("reading")){
+   if(map.rows.every(x=>x.node.parentNode===x.parent&&(map.title.contains(x.node)||map.body.contains(x.node)))){
+    for(const x of map.rows){x.node.data=x.original;x.shown=x.original}
+    map.view="original";map.cache.clear()
+   }else{
+    resetMailTranslation();mailReaderChoice="original";renderDetail(cur,curRef)
+   }
+  }
+  mailTranslationStatus="阅读内容有变化，已保留原文。";paintMailTranslation()
+ }
+}
+function chooseMailOriginal(){
+ cancelBrowserTranslation();mailReaderChoice="original";mailTranslationStatus="";mailDownloadOffer=null;mailSourceOffer=null;
+ restoreReaderOriginal();paintMailTranslation()
 }
 function browserMailReadCurrent(m,ref,epoch,scope,session){
  return cur===m&&curRef===ref&&detailEpoch===epoch&&scopeKey()===scope&&
@@ -3313,138 +3636,162 @@ function browserMailReadCurrent(m,ref,epoch,scope,session){
 function localDownloadText(cap){
  const bytes=Number(cap?.downloadBytes);
  const size=Number.isFinite(bytes)&&bytes>0?"（约 "+Math.ceil(bytes/1048576)+" MB）":"";
- return "首次翻译需要下载设备语言包"+size+"，不上传邮件正文。"
+ return "首次使用需下载设备语言包"+size+"，邮件不上传。"
 }
 function paintMailTranslation(){
- const action=$("#mailTranslateToggle"),original=$("#mailOriginalToggle"),meta=$("#mailTranslateMeta"),status=$("#mailTranslateStatus");
- const section=$("#mailCompanion"),companion=$("#mailCompanionText"),originalLabel=$("#readerOriginalLabel"),title=$("#mailCompanionTitle");
- if(!action||!original||!meta||!status||!section||!companion||!originalLabel)return;
- if(companion.textContent!==mailTranslatedText)companion.textContent=mailTranslatedText;
- const translatedView=!!(showingZh&&mailTranslatedText);
- section.hidden=!translatedView;originalLabel.hidden=!translatedView;
- if(title)title.textContent=mailTranslationDone?"中文译文":"中文译文（部分）";
- action.setAttribute("aria-pressed",String(translatedView));original.setAttribute("aria-pressed",String(!translatedView));
- action.disabled=!!translationPending;
- meta.textContent=translatedView?(mailTranslationDone?"设备端机器译文":"设备端分段译文 · 未完成"):
-  mailTranslatedText?"可切换设备端译文 · 保留原文":"设备端翻译 · 不上传邮件正文";
- action.title=meta.textContent;
- let note="",label="",run=null;
+ const map=readerTextMap,status=$("#mailTranslateStatus"),meta=$("#mailTranslateMeta");
+ if(!map||!status||!meta)return;
+ const view=map.view,partialTarget=[view,mailReaderChoice==="auto"?"zh":mailReaderChoice].find(k=>map.cache.get(k)?.partial);
+ const partial=!!partialTarget&&mailReaderChoice!=="original";
+ for(const [k,id] of [["original","mailOriginalToggle"],["zh","mailTranslateToggle"],["en","mailEnglishToggle"]]){
+  const button=document.getElementById(id);
+  if(!button)continue;
+  button.setAttribute("aria-pressed",String(view===k));
+  button.setAttribute("aria-busy",String(translationPending?.target===k))
+ }
+ meta.textContent=view==="original"?"原文 · 仅在本设备翻译":partial?"设备端翻译，尚有未译内容":"设备端机器译文";
+ let note=mailTranslationStatus,label="",run=null;
  if(translationPending){
   const phase=translationPending.phase;
-  note=phase==="download"?"正在下载设备语言包，原文仍可阅读。":phase==="prepare"?"正在准备设备端语言包，原文仍可阅读。":
-   phase==="translation"?"正在设备端翻译，原文仍可阅读。":"正在检查设备翻译能力…"
- }else if(mailReaderChoice!=="original"){
-  if(mailDownloadOffer){note=localDownloadText(mailDownloadOffer.cap);label="下载并翻译";run=()=>requestMailTranslation({download:true})}
-  else if(mailSourceOffer){note="未识别原文语言。如确为英语，可选择按英文翻译。";label="按英文翻译";run=()=>requestMailTranslation({english:true})}
-  else if(mailTranslationOffset>0&&mailTranslationOffset<mailTranslationTextSource.length&&!mailTranslationDone){
-   note=mailTranslationStatus||"已翻译部分内容，完整原文仍在下方。";label="继续翻译";run=()=>requestMailTranslation({continuation:true})
-  }else note=mailTranslationStatus
+  note=phase==="download"?"正在下载设备语言包，邮件内容留在本机。":phase==="translation"?"正在本机翻译…":"正在准备设备端翻译…"
+ }else if(mailDownloadOffer){
+  const offer=mailDownloadOffer;
+  note=localDownloadText(offer.cap);label="下载并翻译";run=()=>requestMailTranslation({target:offer.target,download:true})
+ }else if(mailSourceOffer){
+  note="未识别原文语言。";label="按英文翻译";run=()=>requestMailTranslation({target:"zh",english:true})
+ }else if(partial){
+  note=note||"仅部分文字已翻译，其余保留原文。";label="继续翻译";run=()=>requestMailTranslation({target:partialTarget,continuation:true})
  }
  status.textContent=note;
- if(label&&run){
+ if(label){
   const button=document.createElement("button");button.type="button";button.className="reader-status-action";button.textContent=label;
   button.addEventListener("click",run);status.append(button)
  }
  status.hidden=!note&&!label
 }
 function browserReadText(){
- if(mailTranslationTextSource)return mailTranslationTextSource;
- const helper=browserTranslationEngine(),body=$("#mbody .mbody");
- if(!helper||!body)return "";
- const text=helper.sourceText(body);
- if(typeof text==="string")mailTranslationTextSource=text;
- return mailTranslationTextSource
+ return readerTextMap?.rows.map(x=>x.original).join("\n").trim()||""
 }
 function syncLocalReaderTranslation(m,ref){
- if(mailReaderChoice!=="auto"||mailAutoAttempted||!mailDeviceUtc8()||mailAutoDisabled(ref.member)||!mailTranslationAllowed(ref))return;
- mailAutoAttempted=true;runBrowserMailTranslation(m,ref,{automatic:true})
+ if(!readerTextMap||mailReaderChoice!=="auto"||mailAutoAttempted||!mailDeviceUtc8()||mailAutoDisabled(ref.member)||!mailTranslationAllowed(ref))return;
+ mailAutoAttempted=true;runBrowserMailTranslation(m,ref,{automatic:true,target:"zh"})
 }
-function requestMailTranslation(options={}){
- const m=cur,ref=curRef;if(!m||!mailTranslationAllowed(ref)||translationPending)return;
- mailReaderChoice="zh";
- const offered=options.download?mailDownloadOffer:null;
- if(options.download&&!offered)return;
- if(options.english&&!mailSourceOffer)return;
- if(options.english){mailTranslationSource="en";mailSourceOffer=false}
- if(mailTranslationHadChanges&&mailTranslatedText&&!options.continuation&&!options.download&&!options.english){
-  showingZh=true;paintMailTranslation();resetMailReaderScroll();return
+function requestMailTranslation({target="zh",download=false,english=false,continuation=false}={}){
+ const m=cur,ref=curRef,map=readerTextMap;
+ if(!m||!map||!mailTranslationAllowed(ref)||!["zh","en"].includes(target))return;
+ if(translationPending?.target===target)return;
+ const offered=download&&mailDownloadOffer?.target===target?mailDownloadOffer:null;
+ if(download&&!offered||english&&!mailSourceOffer)return;
+ cancelBrowserTranslation();mailReaderChoice=target;mailTranslationStatus="";
+ mailDownloadOffer=null;mailSourceOffer=null;
+ if(english)map.source="en";
+ const saved=map.cache.get(target);
+ if(saved?.changed&&!continuation&&!download){
+  try{setInlineView(map,target,saved.values);mailTranslationStatus=saved.notice||""}
+  catch{restoreReaderOriginal()}
+  paintMailTranslation();return
  }
- if(mailDownloadOffer&&!options.download&&!options.english){paintMailTranslation();return}
- if(mailSourceOffer&&!options.english){paintMailTranslation();return}
- if(options.continuation&&(!mailTranslationOffset||mailTranslationDone||mailTranslationOffset>=mailTranslationTextSource.length))return;
- if(mailTranslationDone&&!mailTranslationHadChanges){mailTranslationStatus="原文已无需翻译。";paintMailTranslation();return}
- runBrowserMailTranslation(m,ref,{automatic:false,offered})
+ runBrowserMailTranslation(m,ref,{target,automatic:false,offered})
 }
-async function runBrowserMailTranslation(m,ref,{automatic=false,offered=null}={}){
- const helper=browserTranslationEngine();
- if(!helper){mailTranslationStatus="当前浏览器尚不支持设备端翻译，已保留原文。";paintMailTranslation();return}
- if(translationPending||!mailTranslationAllowed(ref)||!browserMailReadCurrent(m,ref,detailEpoch,scopeKey(),mailWorkspace?.csrf||me))return;
- if(automatic&&(mailReaderChoice!=="auto"||!mailDeviceUtc8()||mailAutoDisabled(ref.member)))return;
- const controller=new AbortController(),ticket={controller,automatic,phase:"check"};
+function nextNodeBatch(map,previous){
+ const helper=browserTranslationEngine(),items=[];
+ let i=previous?.index||0,offset=previous?.offset||0,budget=12000;
+ while(i<map.rows.length&&budget>0&&items.length<300){
+  const original=map.rows[i].original;
+  if(!offset&&!/\p{L}/u.test(original)){i++;continue}
+  const end=helper.batchEnd(original,offset,Math.max(300,budget));
+  if(end<=offset||end-offset>32000)throw new Error("Unmappable selection");
+  const source=original.slice(offset,end);
+  items.push({i,source,offset,end});
+  budget-=source.length;
+  if(end===original.length){i++;offset=0}else{offset=end;break}
+ }
+ return {index:i,offset,items,partial:i<map.rows.length}
+}
+async function runBrowserMailTranslation(m,ref,{automatic,target,offered=null}){
+ const helper=browserTranslationEngine(),map=readerTextMap;
  const epoch=detailEpoch,scope=scopeKey(),session=mailWorkspace?.csrf||me;
- const same=()=>translationPending===ticket&&!controller.signal.aborted&&browserMailReadCurrent(m,ref,epoch,scope,session);
- const apply=()=>same()&&(!automatic||(mailReaderChoice==="auto"&&mailDeviceUtc8()&&!mailAutoDisabled(ref.member)));
- const hadText=mailTranslationHadChanges;
- translationPending=ticket;mailTranslationStatus="";mailDownloadOffer=null;mailSourceOffer=false;
+ if(!helper||!map||translationPending||!browserMailReadCurrent(m,ref,epoch,scope,session))return;
+ const controller=new AbortController(),ticket={controller,automatic,target,phase:"check"},signal=controller.signal;
+ const same=()=>readerTextMap===map&&translationPending===ticket&&!signal.aborted&&browserMailReadCurrent(m,ref,epoch,scope,session);
+ const apply=()=>same()&&(!automatic||mailReaderChoice==="auto"&&mailDeviceUtc8()&&!mailAutoDisabled(ref.member));
+ translationPending=ticket;mailTranslationStatus="";mailDownloadOffer=null;mailSourceOffer=null;
  ticket.timer=setTimeout(()=>{
   if(translationPending!==ticket)return;
-  controller.abort();translationPending=null;
-  if(browserMailReadCurrent(m,ref,epoch,scope,session)){mailTranslationStatus=offered?"语言包下载或翻译等待过久，可稍后重试；已保留原文。":"设备端翻译超时，可稍后重试；已保留原文。";paintMailTranslation()}
- },offered?180000:120000);paintMailTranslation();
+  const current=same();cancelBrowserTranslation();
+  if(current){mailTranslationStatus="设备端翻译超时，可稍后重试。";paintMailTranslation()}
+ },offered?180000:120000);
+ paintMailTranslation();
  try{
-  const text=browserReadText();
-  if(!text.trim()){mailTranslationStatus="没有可翻译的正文，已保留原文。";return}
-  if(!mailTranslationSource){
-   const detected=await helper.detectSource(text,{signal:controller.signal});
+  if(!map.source){
+   const detected=await helper.detectSource(browserReadText(),{signal});
    if(!apply())return;
-   if(typeof detected==="string"&&detected)mailTranslationSource=detected;
-   else {mailSourceOffer=true;return}
+   if(!detected){
+    if(target==="zh")mailSourceOffer=true;else mailTranslationStatus="未识别原文语言，暂时无法译为英文。";
+    return
+   }
+   map.source=detected
   }
-  const source=mailTranslationSource;
-  const cap=offered?.source===source?offered.cap:await helper.capability(source);
+  // The Chinese view prefers English evidence in bilingual mail. The English
+  // view must instead translate its real Chinese rows, without changing the
+  // cached source for a subsequent Chinese view or sending already-English rows.
+  const han=target==="en"&&map.rows.some(x=>/[\u3400-\u9fff]/u.test(x.original));
+  const otherScript=target==="en"&&map.rows.some(x=>/[\u3040-\u30ff\uac00-\ud7af\u0400-\u04ff\u0590-\u08ff\u0e00-\u0e7f]/u.test(x.original));
+  const source=map.source==="en"&&han&&!otherScript?"zh":map.source;
+  if(source===target){
+   restoreReaderOriginal();
+   if(!automatic)mailTranslationStatus=target==="zh"?"原文主要为中文。":
+    han||otherScript?"原文包含多种语言，无法确认完整英文译文，已保留原文。":"原文主要为英文。";
+   return
+  }
+  const cap=offered?.source===source?offered.cap:await helper.capability(source,target);
   if(!apply())return;
-  mailReadCapability=cap;
-  if(cap?.state==="not_needed"){mailTranslationStatus="原文已无需翻译。";return}
-  if(cap?.state==="downloadable"&&!offered){mailDownloadOffer={source,cap};return}
-  if(cap?.state==="downloading"&&!offered){mailTranslationStatus="设备语言包正在准备，请稍后点击中文。";return}
+  if(cap?.state==="downloadable"&&!offered){mailDownloadOffer={cap,source,target};return}
+  if(cap?.state==="downloading"&&!offered){mailTranslationStatus="设备语言包正在准备，请稍后重试。";return}
   if(cap?.state!=="available"&&!(offered&&["downloadable","downloading"].includes(cap?.state))){
-   mailTranslationStatus="当前设备没有可用的翻译语言包，已保留原文。";return
+   mailTranslationStatus=target==="en"?"当前浏览器不支持将这封邮件本地译为英文。":"当前设备没有可用的本地中文语言包。";return
   }
+  const previous=map.cache.get(target),batch=nextNodeBatch(map,previous);
+  const sources=batch.items.map(x=>x.source);
   ticket.phase=offered?"download":"prepare";paintMailTranslation();
-  const start=mailTranslationOffset;
-  const result=await helper.translate(text,{source,start,automatic,allowDownload:!!offered,signal:controller.signal,onProgress:progress=>{
-   if(apply()){const phase=progress?.phase;if(["prepare","download","translation"].includes(phase)){ticket.phase=phase;paintMailTranslation()}}
-  }});
+  const result=await helper.translate("",{segments:sources,source,target,automatic,allowDownload:!!offered,signal,
+    onProgress:p=>{if(apply()&&ticket.phase!==p.phase){ticket.phase=p.phase;paintMailTranslation()}}});
   if(!apply())return;
-  if(["translated","not_needed"].includes(result?.status)&&typeof result.text==="string"){
-   const next=Number(result.nextOffset);
-   if(!Number.isInteger(next)||next<=start||next>text.length){mailTranslationStatus="设备译文未完成，已保留原文。";return}
-   // An unchanged batch still advances its exact offset and preserves its original output for stitching.
-   mailTranslatedText+=result.text;
-   mailTranslationHadChanges=mailTranslationHadChanges||(result.status==="translated"&&!!result.text.trim());
-   mailTranslationOffset=next;mailTranslationDone=result.done===true&&next===text.length;
-   if(mailTranslationDone&&!mailTranslationHadChanges){mailTranslatedText="";showingZh=false;mailTranslationStatus="原文已无需翻译。";return}
-   showingZh=mailTranslationHadChanges&&mailReaderChoice!=="original"&&(!automatic||($("#detailScroll")?.scrollTop||0)<8);
-   if(!mailTranslationHadChanges&&next<text.length)mailTranslationStatus="当前段无需翻译，仍有后续正文。";
-   else if(next===text.length&&!mailTranslationDone)mailTranslationStatus="译文尚未确认完整，已保留原文。";
-   if(showingZh&&!automatic&&!hadText)resetMailReaderScroll();
-  }else if(result?.status==="download_required"){
-   const fresh=await helper.capability(source);if(!apply())return;
-   if(fresh?.state==="downloadable")mailDownloadOffer={source,cap:fresh};
-   else mailTranslationStatus="设备语言包尚未就绪，请稍后点击中文。"
-  }else{
-   mailTranslationStatus=result?.status==="manual_required"?"请手动点击中文继续设备端翻译。":
-    result?.status==="unavailable"?"当前设备没有可用的翻译语言包，已保留原文。":"设备端翻译未完成，可稍后重试；已保留原文。"
+  if(result.status==="download_required"){mailDownloadOffer={cap,source,target};return}
+  if(!["translated","not_needed"].includes(result.status)||!Array.isArray(result.segments)||
+     result.segments.length!==batch.items.length||result.segments.some(x=>typeof x!=="string"))
+   throw new Error("Incomplete translation");
+  const values=previous?[...previous.values]:map.rows.map(x=>x.original);
+  let changed=previous?.changed||false;
+  for(let k=0;k<batch.items.length;k++){
+   const {i,offset,end,source:input}=batch.items[k],original=map.rows[i].original,output=result.segments[k];
+   const prefix=offset?values[i].slice(0,values[i].length-(original.length-offset)):"";
+   values[i]=prefix+output+original.slice(end);
+   if(output!==input)changed=true
   }
+  const pending={values,index:batch.index,offset:batch.offset,partial:batch.partial,changed,notice:""};
+  if(!currentTextMap(map))throw new Error("Reader content changed");
+  if(!changed){
+   if(batch.partial){
+    map.cache.set(target,pending);
+    mailTranslationStatus="这一段无变化，后面还有可翻译的内容。"
+   }else{map.cache.delete(target);mailTranslationStatus="本机未生成可用译文，保留原文。"}
+   return
+  }
+  map.cache.set(target,pending);
+  if(automatic&&($("#detailScroll")?.scrollTop||0)>12){
+   mailTranslationStatus="中文译文已就绪，点「中文」查看。";return
+  }
+  setInlineView(map,target,values)
  }catch{
-  if(apply())mailTranslationStatus="设备端翻译未完成，可稍后重试；已保留原文。"
+  if(apply()){
+   restoreReaderOriginal();mailTranslationStatus="未能按原排版完成翻译，已保留原文。"
+  }
  }finally{
   clearTimeout(ticket.timer);
   if(translationPending===ticket){translationPending=null;if(browserMailReadCurrent(m,ref,epoch,scope,session))paintMailTranslation()}
  }
 }
-
-
 function quote(m){return `\n\n----- 原邮件 -----\n发件人：${m.from}\n日期：${m.date}\n主题：${m.subject}\n\n${m.text||""}`}
 function reply(){if(!cur||!curRef||allInbox||!fixedFolderKey(curRef.folder))return;const s=String(cur.subject||"");
  compose({to:parseAddr(cur.from).email,subject:s.startsWith("Re:")?s:"Re: "+s,body:quote(cur),origin:curRef})}
@@ -3564,5 +3911,6 @@ document.addEventListener("keydown",e=>{
  if($("#workspace")?.classList.contains("reading")){backMailList();return}
  if(phoneMailMedia.matches&&!phoneMailboxes)showPhoneMailboxes()
 });
+window.readerRefreshBusy=()=>!!(readerMutationTicket||composeBusy||attachReading||accountBusy||mailSelectMode||translationPending);
 enterMailApp();
 </script></body></html>
