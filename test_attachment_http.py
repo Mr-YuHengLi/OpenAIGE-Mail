@@ -12,21 +12,30 @@ class Wire(socketserver.StreamRequestHandler):
             line=self.rfile.readline()
             if not line: return
             if line.upper().startswith(b"EHLO"):
-                emit(b"250-synthetic");emit(b"250 SIZE "+str(self.server.limit).encode())
+                emit(b"250-synthetic")
+                if getattr(self.server,"smtp_utf8",False):emit(b"250-SMTPUTF8");emit(b"250-8BITMIME")
+                emit(b"250 SIZE "+str(self.server.limit).encode())
             elif line.upper().startswith(b"MAIL"):
                 self.server.mail.append(line);emit(str(getattr(self.server,"sender_code",250)).encode()+b" synthetic")
-            elif line.upper().startswith(b"RCPT"):emit(str(getattr(self.server,"recipient_code",250)).encode()+b" synthetic")
+            elif line.upper().startswith(b"RCPT"):
+                self.server.rcpts=getattr(self.server,"rcpts",0)+1
+                self.server.rcpt_lines=getattr(self.server,"rcpt_lines",[])+[line]
+                code=550 if getattr(self.server,"refuse_second",False) and self.server.rcpts==2 else getattr(self.server,"recipient_code",250)
+                emit(str(code).encode()+b" synthetic")
             elif line==b"DATA\r\n":
                 code=getattr(self.server,"data_code",354);emit(str(code).encode()+b" synthetic")
                 if code!=354:continue
-                count=0
+                count=0; prefix=bytearray()
                 while True:
                     x=self.rfile.readline()
                     if not x:return
                     if x==b".\r\n":break
                     count+=len(x)-(x.startswith(b".."))
+                    if len(prefix)<4096:prefix.extend(x[:4096-len(prefix)])
                 final=getattr(self.server,"final_code",250)
                 if final==250:self.server.sent.append(count)
+                self.server.prefix=bytes(prefix)
+                if getattr(self.server,"lost_reply",False):return
                 emit(str(final).encode()+b" synthetic")
             elif line.upper().startswith(b"QUIT"):
                 emit(b"500 quit refused" if getattr(self.server,"bad_quit",False) else b"221 bye");return
@@ -48,11 +57,13 @@ class ImapWire(socketserver.StreamRequestHandler):
                 if getattr(self.server,"reject",False):
                     emit(tag+b" NO quota");continue
                 size=int(line.rsplit(b"{",1)[1].split(b"}",1)[0])
-                emit(b"+ ready");n=size
+                emit(b"+ ready");n=size;prefix=bytearray()
                 while n:
                     chunk=self.rfile.read(min(n,65536))
                     if not chunk:return
                     n-=len(chunk)
+                    if len(prefix)<4096:prefix.extend(chunk[:4096-len(prefix)])
+                self.server.prefix=bytes(prefix)
                 if self.rfile.read(2)!=b"\r\n":return
                 self.server.saved.append(size)
             emit(tag+b" OK accepted")
@@ -150,6 +161,61 @@ class HTTP(unittest.TestCase):
                 self.assertEqual(result["code"],"provider_rejected")
                 self.assertFalse(self.wire.sent)
                 delattr(self.wire,attr)
+    def request_plain(self,to="target@example.invalid",body="synthetic plain",**fields):
+        m=json.dumps({"to":to,"subject":"plain fixture","body":body,"files":[],**fields}).encode()
+        raw=struct.pack("!I",len(m))+m
+        c=http.client.HTTPConnection("127.0.0.1",self.srv.server_port,timeout=30)
+        h={"Host":"webmail.synthetic.invalid","X-Forwarded-Proto":"https","Cookie":self.cookie,"Content-Type":a.CONTENT_TYPE}
+        try:
+            c.request("POST","/api/send",raw,h);r=c.getresponse()
+            return r.status,json.loads(r.read())
+        finally:c.close()
+    def test_plain_send_complete(self):
+        status,data=self.request_plain(body="x"*300000)
+        self.assertEqual(status,200);self.assertTrue(data["ok"])
+        self.assertEqual(data["sent_copy"],"saved");self.assertEqual(self.wire.sent,self.imapwire.saved)
+        self.assertIn(b"Content-Type: text/plain",self.wire.prefix)
+        self.assertNotIn(b"multipart/mixed",self.wire.prefix)
+    def test_plain_second_rcpt_rejected_no_send(self):
+        self.wire.refuse_second=True
+        status,data=self.request_plain("first@example.invalid, second@example.invalid")
+        self.assertEqual(status,422);self.assertEqual(data["smtp_code"],550)
+        self.assertEqual(data["stage"],"recipient")
+        self.assertEqual(self.wire.rcpts,2);self.assertFalse(self.wire.sent);self.assertFalse(self.imapwire.saved)
+    def test_plain_lost_data_reply_unknown(self):
+        self.wire.lost_reply=True
+        status,data=self.request_plain()
+        self.assertEqual(status,200);self.assertTrue(data["delivery_unknown"])
+        self.assertEqual(len(self.wire.sent),1);self.assertFalse(self.imapwire.saved)
+    def test_plain_smtputf8_capability(self):
+        addr="测试@example.invalid"
+        status,data=self.request_plain(addr)
+        self.assertEqual(status,422);self.assertEqual(data["code"],"stream_not_sent")
+        self.assertFalse(self.wire.mail)
+        self.wire.smtp_utf8=True
+        status,data=self.request_plain(addr)
+        self.assertEqual(status,200);self.assertTrue(data["ok"])
+        self.assertEqual(len(self.wire.sent),1)
+        self.assertIn(b"SMTPUTF8",self.wire.mail[0]);self.assertIn(addr.encode("utf-8"),self.wire.prefix)
+    def test_bcc_only_international_envelope_never_in_mime(self):
+        self.wire.smtp_utf8=True
+        bcc="隐藏@example.invalid"
+        status,data=self.request_plain("",bcc=bcc,inReplyTo="<parent@example.invalid>",references=["<root@example.invalid>","<parent@example.invalid>"])
+        self.assertEqual(status,200);self.assertTrue(data["ok"])
+        self.assertIn(b"SMTPUTF8",self.wire.mail[0])
+        self.assertIn(bcc.encode("utf-8"),b"".join(self.wire.rcpt_lines))
+        for raw in (self.wire.prefix,self.imapwire.prefix):
+            self.assertNotIn(b"Bcc:",raw);self.assertNotIn(bcc.encode("utf-8"),raw)
+            self.assertIn(b"In-Reply-To: <parent@example.invalid>",raw)
+            self.assertIn(b"References: <root@example.invalid> <parent@example.invalid>",raw)
+        self.assertEqual(len(self.wire.sent),1)
+    def test_cc_only_and_empty_recipients(self):
+        status,data=self.request_plain("",cc="copy@example.invalid")
+        self.assertEqual(status,200);self.assertTrue(data["ok"])
+        self.assertIn(b"copy@example.invalid",b"".join(self.wire.rcpt_lines))
+        status,data=self.request_plain("")
+        self.assertEqual(status,400);self.assertEqual(data["code"],"stream_not_sent")
+        self.assertEqual(len(self.wire.sent),1)
 REAL_SMTP=smtplib.SMTP
 if __name__=="__main__":
     unittest.main()

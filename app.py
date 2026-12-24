@@ -16,6 +16,8 @@ import browser_workspace as workspace
 from mail_cache import SecureMailCache
 import mail_folders
 import mail_parts
+import mail_reply_headers
+from email.errors import NonASCIILocalPartDefect
 import local_translation
 import sys
 from email.message import EmailMessage
@@ -407,7 +409,7 @@ def get_message(box, key, uid, peek=False):
             "subject":decode_hdr(str(msg.get("Subject",""))) or "(无主题)",
             "date":parse_date(str(msg.get("Date",""))),"text":part["text"],
             "html":sanitize_html(part["html"],key,uid) if part["html"] else "",
-            "attachments":part["attachments"]}
+            "attachments":part["attachments"], **mail_reply_headers.read_fields(msg,key=="drafts")}
 
 _attachment_slots=threading.BoundedSemaphore(2)
 class AttachmentBusy(ValueError): pass
@@ -584,7 +586,7 @@ def translate_text(text):
     return "\n".join(out)
 
 # ------------------------------------------------------------------ smtp ---
-def build_message(sender, to, cc, subject, body, attachments):
+def build_message(sender, to, cc, subject, body, attachments, *, compose_fields=None, draft=False):
     msg = EmailMessage()
     msg["From"] = sender
     msg["To"] = to
@@ -592,6 +594,11 @@ def build_message(sender, to, cc, subject, body, attachments):
         msg["Cc"] = cc
     msg["Subject"] = subject
     msg["Date"] = email.utils.formatdate(localtime=True)
+    if compose_fields:
+        mail_reply_headers.validated_thread_headers(msg,compose_fields)
+        if draft and compose_fields.get("bcc"):
+            msg["Bcc"]=compose_fields["bcc"]
+            if any(not isinstance(defect,NonASCIILocalPartDefect) for defect in msg["Bcc"].defects):raise ValueError("invalid Bcc")
     msg.set_content(body)
     for att in attachments or []:
         data = base64.b64decode(att["data"])
@@ -601,11 +608,19 @@ def build_message(sender, to, cc, subject, body, attachments):
                            filename=att.get("filename") or "attachment")
     return msg
 
-def send_mail(box, to, cc, subject, body, attachments):
-    msg = build_message(box.email, to, cc, subject, body, attachments)
+def send_mail(box, to, cc, subject, body, attachments, *, compose_fields=None):
+    msg = build_message(box.email, to, cc, subject, body, attachments, compose_fields=compose_fields)
+    bcc=(compose_fields or {}).get("bcc","")
+    envelope=None
+    if bcc:
+        temporary=EmailMessage()
+        temporary["Bcc"]=bcc
+        if any(not isinstance(defect,NonASCIILocalPartDefect) for defect in temporary["Bcc"].defects):raise ValueError("invalid Bcc")
+        envelope=list(dict.fromkeys(mail_reply_headers.addresses(msg,"To")+mail_reply_headers.addresses(msg,"Cc")+mail_reply_headers.addresses(temporary,"Bcc")))
+        if not envelope: raise ValueError("invalid recipients")
     with providers.smtp_login(box.provider, box.email, box.password, timeout=30) as s:
         if isinstance(box, workspace.ScopedMailbox): box.guard()
-        s.send_message(msg)
+        s.send_message(msg, to_addrs=envelope) if envelope is not None else s.send_message(msg)
     # Gmail has already saved an SMTP copy; avoid a duplicate IMAP APPEND.
     if providers.PROVIDERS[box.provider].sends_to_sent:
         return
@@ -618,8 +633,8 @@ def send_mail(box, to, cc, subject, body, attachments):
     except Exception:
         pass
 
-def save_draft(box, to, cc, subject, body, replace_uid=None):
-    msg = build_message(box.email, to, cc, subject, body, [])
+def save_draft(box, to, cc, subject, body, replace_uid=None, *, compose_fields=None):
+    msg = build_message(box.email, to, cc, subject, body, [], compose_fields=compose_fields, draft=True)
     def work(conn, folders):
         if replace_uid and isinstance(box,workspace.ScopedMailbox):
             conn.select(qname(folders["drafts"]))
@@ -1184,7 +1199,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {'error': 'bad request'})
         if isinstance(box, workspace.ScopedMailbox): box.expect(key, qs.get('uid_validity',[None])[0])
         peek = key not in FOLDER_KEYS or qs.get('peek', ['0'])[0] == '1'
-        ck = f'{email_addr}|msgv3|{key}|{uid}'
+        ck = f'{email_addr}|msgv4|{key}|{uid}'
         cached, _ts = (None, 0) if isinstance(box, workspace.ScopedMailbox) else cache_get(ck)
         if cached:
             if not peek:
@@ -1297,16 +1312,21 @@ class Handler(BaseHTTPRequestHandler):
                 guard()
                 if draft_uid is not None and isinstance(box,workspace.ScopedMailbox):box.check_folder()
                 # Connect only after the entire submission body was received.
-                delivered=False
+                delivered=False;submission_outcome=None
                 try:
                     with providers.smtp_login(box.provider,box.email,box.password,timeout=30) as smtp:
-                        stream.submit(smtp,out,email_addr,rec,size,guard)
-                        delivered=True
-                except stream.DeliveryUncertain:
+                        try:
+                            stream.submit(smtp,out,email_addr,rec,size,guard)
+                            delivered=True
+                        except (stream.DeliveryUncertain,stream.ProviderLimit,stream.ProviderRejected,stream.ProviderCapability) as exc:
+                            submission_outcome=exc
+                except Exception:
+                    if not delivered and submission_outcome is None: raise
+                # Context-manager QUIT/close errors cannot replace known SMTP outcome.
+                if isinstance(submission_outcome,stream.DeliveryUncertain):
                     self.workspace_record=None
                     return self.send_json(200,{"ok":False,"delivery_unknown":True})
-                except Exception:
-                    if not delivered: raise
+                if submission_outcome is not None:raise submission_outcome
                 sent_copy="provider" if providers.PROVIDERS[box.provider].sends_to_sent else "not_saved"
                 if sent_copy=="not_saved":
                     imap_conn=None
@@ -1341,6 +1361,8 @@ class Handler(BaseHTTPRequestHandler):
             if e.code:msg+=f"（SMTP {e.code}）"
             if e.limit is not None and e.size is not None:msg+=f"：邮件 {e.size} 字节，服务商公布的 SIZE 为 {e.limit} 字节"
             self.send_json(413,{"error":msg,"code":"provider_size","smtp_message_bytes":e.limit,"message_bytes":e.size,"smtp_code":e.code})
+        except stream.ProviderCapability:
+            self.send_json(422,{"error":"邮件服务商未公布 SMTPUTF8 国际化邮箱支持","code":"stream_not_sent"})
         except stream.ProviderRejected as e:
             stage_names={"sender":"发件人","recipient":"收件人","data_start":"邮件提交","data_end":"邮件内容"}
             msg=f"邮件服务商拒绝{stage_names.get(e.stage,'发送')}（SMTP {e.code}）"
@@ -1361,7 +1383,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_send_stream(email_addr,box)
         data = self.read_json()
         to = (data.get("to") or "").strip()
-        if not to:
+        if not any((to,(data.get("cc") or "").strip(),(data.get("bcc") or "").strip())):
             return self.send_json(400, {"error": "请填写收件人"})
         if isinstance(box, workspace.ScopedMailbox):
             if data.get("draftUid") is not None:
@@ -1371,7 +1393,7 @@ class Handler(BaseHTTPRequestHandler):
             box.guard()
         send_mail(box, to, (data.get("cc") or "").strip(),
                   data.get("subject") or "", data.get("body") or "",
-                  data.get("attachments") or [])
+                  data.get("attachments") or [], compose_fields=data)
         self.workspace_record=None # SMTP already succeeded; never report false failure and invite duplicate sends.
         if data.get("draftUid"):
             try:
@@ -1395,7 +1417,7 @@ class Handler(BaseHTTPRequestHandler):
         uid = save_draft(box, (data.get("to") or "").strip(),
                          (data.get("cc") or "").strip(), data.get("subject") or "",
                          data.get("body") or "",
-                         int(data["draftUid"]) if data.get("draftUid") else None)
+                         int(data["draftUid"]) if data.get("draftUid") else None, compose_fields=data)
         cache_del_prefix(f"{email_addr}|list|drafts|")
         self.send_json(200, {"ok": True, "uid": uid})
 
@@ -1432,7 +1454,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {'error': 'bad action'})
         cache_del_prefix(f'{email_addr}|list|')
         for u in uids:
-            cache_del_prefix(f'{email_addr}|msgv3|{key}|{u}')
+            cache_del_prefix(f'{email_addr}|msgv4|{key}|{u}')
         self.send_json(200, {'ok': True})
 
     def api_translate(self):

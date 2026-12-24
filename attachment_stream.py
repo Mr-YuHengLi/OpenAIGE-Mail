@@ -1,6 +1,8 @@
 """Isolated streamed SMTP submission. No attachment path supplied by callers."""
 import base64, email.policy, email.utils, email.parser, json, os, shutil, smtplib, struct, tempfile, threading, time
 from email.message import EmailMessage
+from email.errors import NonASCIILocalPartDefect
+from mail_reply_headers import validated_thread_headers
 
 SLOTS = threading.BoundedSemaphore(1)
 CONTENT_TYPE = "application/vnd.openaige.mail-stream"
@@ -12,6 +14,7 @@ class ProviderRejected(Exception):
     def __init__(self,stage,code):
         self.stage,self.code=stage,code
         super().__init__("provider rejected submission")
+class ProviderCapability(Exception): pass
 class ResourceBusy(Exception): pass
 class DeliveryUncertain(Exception): pass
 
@@ -37,11 +40,11 @@ def read_exact(reader,n,deadline=None):
 def metadata(reader,length,deadline=None):
     if length<4: raise ValueError("short request")
     n=struct.unpack("!I",read_exact(reader,4,deadline))[0]
-    if not 0<n<=262144 or n+4>length: raise ValueError("metadata invalid")
+    if not 0<n<=25*1024*1024 or n+4>length: raise ValueError("metadata invalid")
     d=json.loads(read_exact(reader,n,deadline))
     if not isinstance(d,dict): raise ValueError("metadata invalid")
     files=d.get("files")
-    if not isinstance(files,list) or len(files)>100: raise ValueError("file count")
+    if not isinstance(files,list) or len(files)>100 or files and n>262144: raise ValueError("file metadata")
     total=0
     for f in files:
         if not isinstance(f,dict) or set(f)!={"filename","size"} or type(f["size"]) is not int or f["size"]<0: raise ValueError("file")
@@ -53,23 +56,32 @@ def metadata(reader,length,deadline=None):
 
 def compose(reader, out, sender, d, files, limit=None, guard=lambda:None):
     msg=EmailMessage(policy=email.policy.SMTP)
-    for key in ("to","cc","subject","body"):
+    for key in ("to","cc","bcc","subject","body"):
         if not isinstance(d.get(key,""),str): raise ValueError("invalid message")
-    msg["From"]=sender; msg["To"]=d.get("to","")
+    msg["From"]=sender
+    if d.get("to"):msg["To"]=d["to"]
     if d.get("cc"): msg["Cc"]=d["cc"]
     msg["Subject"]=d.get("subject","");msg["Date"]=email.utils.formatdate(localtime=True)
+    validated_thread_headers(msg,d)
     recipients=[]
-    for name in ("To","Cc"):
-        header=msg[name]
+    temporary=EmailMessage(policy=email.policy.SMTP)
+    if d.get("bcc"):temporary["Bcc"]=d["bcc"]
+    for header in (msg["To"],msg["Cc"],temporary["Bcc"]):
         if header:
-            if header.defects: raise ValueError("invalid address")
+            if any(not isinstance(defect,NonASCIILocalPartDefect) for defect in header.defects): raise ValueError("invalid address")
             for address in header.addresses:
-                if not address.username or not address.domain or not address.addr_spec.isascii(): raise ValueError("invalid address")
-                recipients.append(address.addr_spec)
+                if not address.username or not address.domain: raise ValueError("invalid address")
+                if address.addr_spec not in recipients:recipients.append(address.addr_spec)
     if not recipients or len(recipients)>100: raise ValueError("recipient count")
     msg.set_content(d.get("body",""),cte="quoted-printable")
+    policy=email.policy.SMTPUTF8 if not (sender+"".join(recipients)).isascii() else email.policy.SMTP
+    if not files:
+        data=msg.as_bytes(policy=policy)
+        if limit is not None and len(data)>limit:raise ProviderLimit(limit,len(data))
+        if len(data)>max(0,shutil.disk_usage(tempfile.gettempdir()).free-256*1024*1024):raise ResourceBusy()
+        guard();out.write(data);out.seek(0);return recipients,len(data)
     msg.make_mixed()
-    initial=msg.as_bytes()
+    initial=msg.as_bytes(policy=policy)
     boundary=msg.get_boundary().encode("ascii")
     end=b"--"+boundary+b"--\r\n"
     if not initial.endswith(end): raise ValueError("MIME boundary")
@@ -105,6 +117,9 @@ def submit(smtp, source, sender, recipients, size, guard):
     if limit is not None and size>limit: raise ProviderLimit(limit,size)
     guard()
     options=["size="+str(size)] if smtp.has_extn("size") else []
+    if not (sender+"".join(recipients)).isascii():
+        if not smtp.has_extn("smtputf8"):raise ProviderCapability()
+        options.extend(("SMTPUTF8","BODY=8BITMIME"))
     code,_=smtp.mail(sender,options=options)
     if code==552: raise ProviderLimit(limit,size,code)
     if code!=250: raise ProviderRejected("sender",code)

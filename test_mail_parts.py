@@ -50,7 +50,7 @@ class Mailbox:
             if isinstance(self.structure, list):
                 return "OK", self.structure
             return "OK", [b"42 (UID " + self.response_uid.encode() + b" BODYSTRUCTURE " + self.structure + b")"]
-        match = re.fullmatch(r"\(UID BODY\.PEEK\[([][A-Z0-9. ()]+)\]<([0-9]+)\.([0-9]+)>\)", query)
+        match = re.fullmatch(r"\(UID BODY\.PEEK\[([][A-Z0-9. ()-]+)\]<([0-9]+)\.([0-9]+)>\)", query)
         assert match, query
         section, offset, count = match[1], int(match[2]), int(match[3])
         assert section == parts.HEADER_FIELDS or re.fullmatch(r"[1-9][0-9]*(?:\.[1-9][0-9]*)*", section)
@@ -268,8 +268,8 @@ class ImapProtocol(unittest.TestCase):
                     if command == b"UID FETCH 7 (UID BODYSTRUCTURE)":
                         rsp = (b"* 42 FETCH (BODYSTRUCTURE (" + text(b"test") +
                                file(b"dGV4", b"{8}\r\ntest.pdf") + b' "mixed") UID 7)')
-                    elif command == b"UID FETCH 7 (UID BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE)]<0.65537>)":
-                        rsp = b"* 42 FETCH (UID 7 BODY[HEADER.FIELDS (FROM TO CC SUBJECT DATE)]<0> {%d}\r\n%s)" % (len(HEADERS), HEADERS)
+                    elif command == b"UID FETCH 7 (UID BODY.PEEK[HEADER.FIELDS (FROM TO CC BCC REPLY-TO SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES)]<0.65537>)":
+                        rsp = b"* 42 FETCH (UID 7 BODY[HEADER.FIELDS (FROM TO CC BCC REPLY-TO SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES)]<0> {%d}\r\n%s)" % (len(HEADERS), HEADERS)
                     elif command == b"UID FETCH 7 (UID BODY.PEEK[1]<0.5>)":
                         rsp = b"* 42 FETCH (BODY[1]<0> {4}\r\ntest UID 7)"
                     elif command == b"UID FETCH 7 (UID BODY.PEEK[2]<0.5>)":

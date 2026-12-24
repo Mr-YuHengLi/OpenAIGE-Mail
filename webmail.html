@@ -2897,7 +2897,7 @@ function primaryReaderCommand(ref){
  if(ref.folder==="drafts")return btn("删除草稿","trash","actOnOpen('delete_draft')")+btn("编辑草稿","draft","editDraft()");
  const removal=ref.folder==="trash"?btn("彻底删除","trash","actOnOpen('delete')"):btn("删除","trash","actOnOpen('trash')","移到回收站");
  const restore=ref.folder==="trash"?btn("恢复","restore","actOnOpen('restore')","恢复邮件"):"";
- return removal+btn("未读","unread","actOnOpen('unread')","标为未读")+btn("回复","reply","reply()")+btn("转发","forward","forward()")+restore
+ return removal+btn("未读","unread","actOnOpen('unread')","标为未读")+btn("回复","reply","reply()")+btn("回复全部","reply","reply(true)")+btn("转发","forward","forward()")+restore
 }
 
 /* ---------- list and stable message identity ---------- */
@@ -3959,15 +3959,44 @@ async function runBrowserMailTranslation(m,ref,{automatic,target}){
   if(translationPending===ticket){translationPending=null;if(browserMailReadCurrent(m,ref,epoch,scope,session))paintMailTranslation()}
  }
 }
-function quote(m){return `\n\n----- 原邮件 -----\n发件人：${m.from}\n日期：${m.date}\n主题：${m.subject}\n\n${m.text||""}`}
-function reply(){if(!cur||!curRef||allInbox||!fixedFolderKey(curRef.folder))return;const s=String(cur.subject||"");
- compose({to:parseAddr(cur.from).email,subject:s.startsWith("Re:")?s:"Re: "+s,body:quote(cur),origin:curRef})}
+function originalQuoteText(m){
+ if(m.text)return m.text;
+ if(!m.html)return "";
+ const template=document.createElement("template");template.innerHTML=m.html;
+ const block=new Set(["P","DIV","BLOCKQUOTE","PRE","H1","H2","H3","H4","H5","H6","LI","TR","BR","HR"]);
+ const walk=node=>{
+  if(node.nodeType===Node.TEXT_NODE)return node.nodeValue||"";
+  if(node.nodeType===Node.ELEMENT_NODE&&["SCRIPT","STYLE","TEMPLATE","NOSCRIPT"].includes(node.tagName))return "";
+  if(node.nodeType===Node.ELEMENT_NODE&&node.tagName==="BR")return "\n";
+  let value=Array.from(node.childNodes,walk).join("");
+  return block.has(node.tagName)?value+"\n":value;
+ };
+ return walk(template.content).trim();
+}
+function quote(m){return `\n\n----- 原邮件 -----\n发件人：${m.from}\n日期：${m.date}\n主题：${m.subject}\n\n${originalQuoteText(m)}`}
+function reply(all=false){
+ if(!cur||!curRef||allInbox||!fixedFolderKey(curRef.folder))return;
+ const s=String(cur.subject||""),own=new Set([me,memberAccount(curRef.member)?.email].filter(Boolean).map(x=>x.toLowerCase()));
+ const seen=new Set(own);
+ function take(values){return (values||[]).filter(a=>{if(seen.has(a.toLowerCase()))return false;seen.add(a.toLowerCase());return true})}
+ const authors=cur.replyToAddresses?.length?cur.replyToAddresses:cur.fromAddresses?.length?cur.fromAddresses:[parseAddr(cur.from).email].filter(Boolean);
+ let to=take(authors);
+ if(all||!to.length)to=to.concat(take(cur.toAddresses));
+ const cc=all?take(cur.ccAddresses):[];
+ if(!to.length&&cc.length)to.push(cc.shift());
+ if(!to.length){toast("未找到可回复的收件人。");return}
+ const parent=cur.messageId||"";
+ compose({to:to.join(", "),cc:cc.join(", "),subject:/^re:/i.test(s)?s:"Re: "+s,body:quote(cur),origin:curRef,
+ inReplyTo:parent,references:parent?(cur.references?.length?cur.references:cur.inReplyTo?[cur.inReplyTo]:[]):[]})
+}
 function forward(){if(!cur||!curRef||allInbox||!fixedFolderKey(curRef.folder))return;const s=String(cur.subject||"");
- compose({subject:s.startsWith("Fwd:")?s:"Fwd: "+s,body:quote(cur),origin:curRef})}
+ const originalAttachmentCount=(cur.attachments||[]).length;
+ compose({subject:/^fwd:/i.test(s)?s:"Fwd: "+s,body:quote(cur),origin:curRef,originalAttachmentCount})}
 function editDraft(){if(!cur||!curRef||allInbox||curRef.folder!=="drafts")return;
- compose({to:cur.to,cc:cur.cc,subject:cur.subject==="(无主题)"||cur.subject==="（无主题）"?"":cur.subject,body:cur.text,draftUid:curRef.uid,origin:curRef})}
+ compose({to:cur.toAddresses?.join(", ")||cur.to,cc:cur.ccAddresses?.join(", ")||cur.cc,bcc:cur.bcc||"",subject:cur.subject==="(无主题)"||cur.subject==="（无主题）"?"":cur.subject,body:originalQuoteText(cur),draftUid:curRef.uid,origin:curRef,inReplyTo:cur.inReplyTo||"",references:cur.inReplyTo?cur.references||[]:[]})}
 
 /* ---------- compose ---------- */
+let composeReplyFields={}, composeOriginalAttachmentCount=0;
 let draftUid=null,composeSender="",composeOrigin=null,attach=[],composeOpener=null,composeRequest=0,attachReading=false,composeBusy=false;
 function senderMarkup(locked){
  if(!mailWorkspace)return `<div class="cfield"><label>发件人</label><span class="from-address">${esc(me)}</span></div>`;
@@ -3979,6 +4008,7 @@ function senderMarkup(locked){
 function compose(p={}){
  if($("#composeOverlay")||$("#mailAccounts"))return;
  composeOrigin=p.origin||null;
+ composeReplyFields={inReplyTo:p.inReplyTo||"",references:p.references||[]};composeOriginalAttachmentCount=p.originalAttachmentCount||0;
  composeSender=composeOrigin?.member||(!allInbox?activeMember:"");
  if(composeOrigin&&mailWorkspace&&!memberAccount(composeSender)){toast("所属邮箱已移除。");return}
  composeOpener=document.activeElement;draftUid=p.draftUid||null;attach=[];attachReading=false;composeBusy=false;composeDeliveryUncertain=false;
@@ -3990,8 +4020,10 @@ function compose(p={}){
   <div class="cfields">${senderMarkup(!!composeOrigin)}
    <div class="cfield"><label for="to">收件人</label><input id="to" inputmode="email" autocomplete="off" placeholder="name@example.com" value="${esc(p.to||"")}"></div>
    <div class="cfield"><label for="cc">抄送</label><input id="cc" inputmode="email" autocomplete="off" placeholder="可选" value="${esc(p.cc||"")}"></div>
+   <div class="cfield"><label for="bcc">密送</label><input id="bcc" inputmode="email" autocomplete="off" placeholder="可选" value="${esc(p.bcc||"")}"></div>
    <div class="cfield"><label for="subj">主题</label><input id="subj" placeholder="主题" value="${esc(p.subject||"")}"></div>
   </div>
+   ${composeOriginalAttachmentCount?`<p class="err" role="status">原邮件含 ${composeOriginalAttachmentCount} 个附件，尚未自动附带；如需转发附件，请手动下载并添加。</p>`:""}
   <div class="cbody"><textarea id="body" aria-label="正文" placeholder="写点什么…">${esc(p.body||"")}</textarea></div>
   <section id="attlist" class="compose-attachments" aria-label="附件清单" hidden>
    <div class="compose-attachment-head"><span id="attSummary" aria-live="polite"></span><button type="button" class="compose-attachment-clear" id="clearAttachments">清空</button></div>
@@ -4069,7 +4101,7 @@ function closeCompose(force=false){const ov=$("#composeOverlay");if(!ov||(!force
  if(composeOpener?.isConnected)composeOpener.focus({preventScroll:true});composeOpener=null
 }
 function formData(){
- const data={to:$("#to").value.trim(),cc:$("#cc").value.trim(),subject:$("#subj").value,body:$("#body").value,draftUid};
+ const data={to:$("#to").value.trim(),cc:$("#cc").value.trim(),bcc:$("#bcc").value.trim(),...composeReplyFields,subject:$("#subj").value,body:$("#body").value,draftUid};
  if(draftUid&&composeOrigin?.validity)data.uid_validity=composeOrigin.validity;
  return data
 }
@@ -4082,17 +4114,17 @@ function afterCompose(sender,f){
 async function send(){
  const ov=$("#composeOverlay");if(composeBusy||composeDeliveryUncertain||attachReading||!ov||!canComposeFrom())return;
  const d=formData(),b=$("#sendBtn"),sender=composeSender;
- if(!d.to){$("#cerr").textContent="请填写收件人";$("#to").focus();return}
+ if(!d.to&&!d.cc&&!d.bcc){$("#cerr").textContent="请填写收件人";$("#to").focus();return}
+  if(composeOriginalAttachmentCount&&!window.confirm("原邮件附件不会自动随本次转发发送，请确认所需附件已经手动添加。继续发送？"))return
  const streaming=attach.length>0;
  const uncertain=()=>{if(!ov.isConnected)return;composeDeliveryUncertain=true;composeBusy=false;updateComposeControls();b.textContent="结果未确认";$("#cerr").textContent="发送结果未确认，请先检查发件邮箱或向收件人核实，勿重复发送。可复制正文或关闭此邮件。"};
  composeBusy=true;updateComposeControls();b.textContent="发送中…";
  try{
   let result;
-  if(attach.length){
-   const metadata=new TextEncoder().encode(JSON.stringify({...d,files:attach.map(f=>({filename:f.name,size:f.size}))}));
-   const prefix=new Uint8Array(4);new DataView(prefix.buffer).setUint32(0,metadata.length);
-   result=await scopedMailApi("/api/send",{method:"POST",headers:{"Content-Type":"application/vnd.openaige.mail-stream"},body:new Blob([prefix,metadata,...attach])},sender);
-  }else result=await scopedMailApi("/api/send",{method:"POST",body:JSON.stringify({...d,attachments:[]})},sender);
+  // Use the same result-aware SMTP path whether or not attachments exist.
+  const metadata=new TextEncoder().encode(JSON.stringify({...d,files:attach.map(f=>({filename:f.name,size:f.size}))}));
+  const prefix=new Uint8Array(4);new DataView(prefix.buffer).setUint32(0,metadata.length);
+  result=await scopedMailApi("/api/send",{method:"POST",headers:{"Content-Type":"application/vnd.openaige.mail-stream"},body:new Blob([prefix,metadata,...attach])},sender);
   if(result.delivery_unknown||result.ok!==true){uncertain();return}
   if(result.sent_copy==="not_saved"||result.draft_copy==="preserved_or_unconfirmed"){if(ov.isConnected){afterCompose(sender,"sent");toast("邮件已发送"+(result.sent_copy==="not_saved"?"，未确认保存已发副本":"")+(result.draft_copy==="preserved_or_unconfirmed"?"，原草稿未确认清理":""))};return}
   if(ov.isConnected){afterCompose(sender,"sent");toast("已发送")}
