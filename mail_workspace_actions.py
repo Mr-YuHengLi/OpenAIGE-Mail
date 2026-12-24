@@ -303,7 +303,7 @@ class WorkspaceActions:
                 row = self.draft(c, grant, did)
         result = self.safe_status(row)
         if result["state"] == "review_pending":
-            result["review_url"] = self.api.origin + "/mail-workspace-oauth/review-send?" + urlencode({"draft": did})
+            result["review_url"] = self.api.origin + self.api.issuer_path + "/review-send?" + urlencode({"draft": did})
             result["message"] = "本人在 Webmail 核对并确认草稿后，才允许发送。"
         return result
 
@@ -341,7 +341,7 @@ class WorkspaceActions:
         did = checked(okay["draft"], DRAFT)
         with self.api.db() as c:
             if not self.api.browser(h,c):
-                return self.api.login_page(h,"/mail-workspace-oauth/review-send?"+urlencode({"draft":did}))
+                return self.api.login_page(h,self.api.issuer_path+"/review-send?"+urlencode({"draft":did}))
         with self.api.db(write=True) as c:
             ctx = self.review_context(c,h,did)
             if not ctx:
@@ -360,10 +360,10 @@ class WorkspaceActions:
             f"<p><strong>正文：</strong></p><pre style='white-space:pre-wrap'>{esc(doc['body'])}</pre>"
             "<p>这里的确认只批准这封、送到上面的收件人，不批准未来邮件。"
             "点击后返回 AI 执行发送，尚未发信。</p>"
-            '<form method="post" action="/mail-workspace-oauth/confirm-send">'
+            '<form method="post" action="'+self.api.issuer_path+'/confirm-send">'
             f'<input type="hidden" name="draft" value="{did}"><input type="hidden" name="nonce" value="{nonce}">'
             '<button name="decision" value="approve">批准这一封（此处不发送）</button>'
-            '<button name="decision" value="deny">取消发送</button></form>')
+            '<button name="decision" value="deny">取消发送</button></form>',form_page=True)
 
     def confirm(self, h, q):
         data = self.scalar(q, {"draft","nonce","decision"})
