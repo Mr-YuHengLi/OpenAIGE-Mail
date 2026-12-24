@@ -1050,6 +1050,22 @@ body{color:var(--mail-ink);line-height:1.45}
  .mobile-mailboxes-title { font-size:28px; }
  .row .date,.row-owner { font-size:11px; }
 }
+
+/* One keyboard/touch scroll area; keep the reader controls outside it. */
+.workspace.reading{min-block-size:0;overflow:hidden}
+.workspace.reading .detailpane{display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+ block-size:100%;max-block-size:100%;min-block-size:0;overflow:hidden}
+.workspace.reading #detailScroll{min-block-size:0;min-inline-size:0;overflow:auto;overscroll-behavior-y:contain;
+ -webkit-overflow-scrolling:touch;scroll-padding-block:12px}
+.mail-companion[hidden],.reader-translation .translation-jump[hidden]{display:none}
+.mail-companion{margin-block:24px 12px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--mail-paper)}
+.mail-companion h2{font-size:16px;line-height:1.4;margin:0}
+.mail-companion p{font-size:13px;color:var(--mail-secondary);margin:3px 0 12px}
+.translation-jump{color:var(--accent);min-height:40px;font-size:13px;font-weight:600}
+@media(max-width:899px){
+ #app.is-reading .shell:not(.phone-mailboxes){grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"main"}
+ .translation-jump{min-height:44px}
+}
 </style></head><body>
 <div id="app"></div>
 <script>
@@ -1612,7 +1628,7 @@ function shell(){closeMoreMail(false);++listEpoch;++detailEpoch;app.classList.re
    <header class="readbar"><button type="button" class="back" id="readBack" onclick="backMailList()">${ic("back")}<span class="read-back-label"></span></button>
     <div class="toolbar-controls reader-controls"><span class="toolbar-current"></span>
      <button type="button" class="toolbar-more" id="readerMoreTrigger" onclick="openMoreMail(this)" aria-haspopup="dialog" aria-controls="mailMore" aria-expanded="false" aria-label="更多" title="更多">${ic("more")}<span class="more-label">更多</span></button></div></header>
-   <div class="detail-scroll" id="detailScroll"></div><div class="phone-reader-tools" id="phoneReadActions"></div>
+   <div class="detail-scroll" id="detailScroll" tabindex="0" role="region" aria-label="邮件阅读区"></div><div class="phone-reader-tools" id="phoneReadActions"></div>
   </section>
  </main>
  <footer class="phone-toolbar" aria-label="邮件操作">
@@ -2194,11 +2210,11 @@ function copyMailBodyNodes(from,to,m,f,ref){
   }else to.append(el)
  }
 }
-function renderMailBody(m,text,ref=curRef){
+function renderMailBody(m,ref=curRef){
  const mount=$("#mbody");if(!mount)return;
  const body=document.createElement("div");body.className="mbody";
- if(text!==undefined||!m.html){
-  body.classList.add("mail-plain");body.textContent=String((text===undefined?m.text:text)??"")
+ if(!m.html){
+  body.classList.add("mail-plain");body.textContent=String(m.text??"")
  }else{
   const template=document.createElement("template");
   template.innerHTML=String(m.html);
@@ -2225,12 +2241,17 @@ function renderDetail(m,ref){
    <div class="when">${esc(fmtFull(m.date))}</div></div>
   ${primary||translation?`<div class="reader-commands">
    <div id="inlineReaderActions"><div class="actions">${primary}</div></div>${translation}</div>`:""}
-  <div id="mbody"></div>
+  <div id="mbody" role="region" aria-label="邮件原文" tabindex="-1"></div>
   ${atts.length?`<div class="attachs" id="openMailAttachments">${atts.map(a=>`
    <a class="attach" href="${esc(mailUrl("/api/attachment",ref,{idx:String(Number(a.idx))},true))}">${ic("file")}
     <span class="fn">${esc(a.filename)}</span><span class="sz">${esc(attachmentSize(a))}</span></a>`).join("")}</div>`:""}
+  <section id="mailCompanion" class="mail-companion" aria-labelledby="mailCompanionTitle" tabindex="-1" hidden>
+   <h2 id="mailCompanionTitle">中文译文</h2><p>译文供参考，验证码和链接请以原文为准。</p>
+   <div id="mailCompanionText" class="mbody mail-plain"></div>
+   <button type="button" class="translation-jump" onclick="jumpToMailSection('mbody')">返回原文 ↑</button>
+  </section>
  </article>`;
- renderMailBody(m,undefined,ref);layoutReaderActions();paintMailTranslation();$("#detailScroll").scrollTop=0;
+ renderMailBody(m,ref);layoutReaderActions();paintMailTranslation();$("#detailScroll").scrollTop=0;
  syncLocalReaderTranslation(m,ref)
 }
 let showingZh=false,mailTranslatedText="",mailTranslationStatus="",mailTranslationRetry=false;
@@ -2246,7 +2267,7 @@ function mailTranslationAllowed(ref){
  return !!ref&&(fixedFolderKey(ref.folder)||customFolderKey(ref.folder))&&(!allInbox||!!(ref.member&&memberAccount(ref.member)&&opaqueMailTranslationRef(cur,ref)))
 }
 function mailTranslationActionLabel(){
- return (translationPending||mailManualPathCheck)?"正在翻译…":showingZh?"查看原文":
+ return (translationPending||mailManualPathCheck)?"正在翻译…":showingZh?"收起译文":mailTranslatedText?"展开译文":
   mailTranslationRetry?"重试翻译":"翻译成中文"
 }
 function readerTranslationMarkup(m,ref){
@@ -2254,18 +2275,27 @@ function readerTranslationMarkup(m,ref){
  if(!mailTranslationText(m)&&!opaqueMailTranslationRef(m,ref))return '<p class="reader-translation-empty">没有可翻译的正文，已保留原文。</p>';
  return `<div class="reader-translation">
   <button type="button" class="reader-translation-action" id="mailTranslateToggle"
-    aria-describedby="mailTranslateMeta" onclick="requestMailTranslation()">${ic("globe","ic sm")}<span></span></button>
+    aria-controls="mailCompanion" aria-expanded="false" aria-describedby="mailTranslateMeta" onclick="requestMailTranslation()">${ic("globe","ic sm")}<span></span></button>
+  <button type="button" id="mailTranslationJump" class="translation-jump" hidden onclick="jumpToMailSection('mailCompanion')">查看译文 ↓</button>
   <span class="reader-translation-meta" id="mailTranslateMeta"></span>
   <p class="reader-translation-status" id="mailTranslateStatus" role="status" hidden></p>
  </div>`
 }
+function jumpToMailSection(id){
+ const section=$("#"+id);if(!section||section.hidden)return;
+ section.focus({preventScroll:true});section.scrollIntoView({block:"start"})
+}
 function paintMailTranslation(){
  const action=$("#mailTranslateToggle"),meta=$("#mailTranslateMeta"),status=$("#mailTranslateStatus");
- if(!action||!meta||!status)return;
+ const section=$("#mailCompanion"),companion=$("#mailCompanionText"),jump=$("#mailTranslationJump");
+ if(!action||!meta||!status||!section||!companion||!jump)return;
+ // Never replace or remount the original, even if an automatic translation resolves later.
+ if(showingZh&&companion.textContent!==mailTranslatedText)companion.textContent=mailTranslatedText;
+ section.hidden=!showingZh;jump.hidden=!showingZh;action.setAttribute("aria-expanded",String(showingZh));
  action.querySelector("span").textContent=mailTranslationActionLabel();
  action.disabled=!!translationPending||!!mailManualPathCheck;
  const cap=currentLocalReaderCapability();
- meta.textContent=showingZh?(mailTranslationEngine==="local"?"本地译文 · 数字、凭证与链接以原文为准":"当前显示外部译文"):
+ meta.textContent=showingZh?(mailTranslationEngine==="local"?"本地译文附在原文之后":"外部译文附在原文之后"):
   mailTranslatedText?"当前显示原文":cap?.ready?"本地翻译 · 不外发":
   !cap&&opaqueMailTranslationRef(cur)?"检查本地翻译可用性":"外部翻译 · 逐封确认";
  const note=translationPending?(translationPending.engine==="local"?"正在本地翻译，原文仍可阅读。":"正在翻译，原文仍可阅读。"):mailTranslationStatus;
@@ -2275,10 +2305,10 @@ async function requestMailTranslation(){
  const ref=curRef,target=cur,text=mailTranslationText(target);
  if(!target||!mailTranslationAllowed(ref)||(!text&&!opaqueMailTranslationRef(target,ref))||translationPending||mailManualPathCheck)return;
  if(showingZh){
-  renderMailBody(target,undefined,ref);showingZh=false;paintMailTranslation();return
+  showingZh=false;paintMailTranslation();return
  }
  if(mailTranslatedText){
-  renderMailBody(target,mailTranslatedText,ref);showingZh=true;paintMailTranslation();return
+  showingZh=true;paintMailTranslation();return
  }
  if(opaqueMailTranslationRef(target,ref)){
   const preparing={};mailManualPathCheck=preparing;paintMailTranslation();
@@ -2299,7 +2329,7 @@ async function requestMailTranslation(){
   if(!active())return;
   const translated=typeof d?.translated==="string"?d.translated:"";
   if(translated.trim()&&translated.trim()!==text.trim()){
-   renderMailBody(target,translated,ref);mailTranslatedText=translated;mailTranslationEngine="external";showingZh=true
+   mailTranslatedText=translated;mailTranslationEngine="external";showingZh=true
   }else{
    const note=typeof d?.note==="string"?d.note.trim():"";
    mailTranslationStatus=note.slice(0,200)||"未返回可用译文，原文已保留。";
@@ -2437,7 +2467,7 @@ async function runLocalReaderTranslation(m,ref,automatic){
   if(!apply())return;
   const translated=d?.status==="translated"&&d.source==="en"&&d.target===MAIL_LOCAL_TARGET&&typeof d.text==="string"?d.text:"";
   if(translated.trim()&&translated.trim()!==mailTranslationText(m).trim()){
-   renderMailBody(m,translated,ref);mailTranslatedText=translated;mailTranslationEngine="local";showingZh=true
+   mailTranslatedText=translated;mailTranslationEngine="local";showingZh=true
   }else if(d?.status==="not_needed"){
    mailTranslationStatus="未检测到需要翻译的英文，已保留原文。"
   }else{
