@@ -170,7 +170,8 @@ class FolderAPI(unittest.TestCase):
         self.assertEqual(self.direct("GET","/api/cid?"+params+"&cid=part1"), (200,b"synthetic attachment"))
         self.get("/api/message?"+params,self.other,expect=400)
         self.a.validity += 1
-        self.get("/api/message?"+params,self.mid,expect=400)
+        stale=self.get("/api/message?"+params,self.mid,expect=409)
+        self.assertEqual(stale.get("error"),"message_index_changed")
         self.assertFalse(any(e[0]=="forbidden_content" for e in self.a.events))
         self.assertEqual(self.b.events,[("list",)])
 
