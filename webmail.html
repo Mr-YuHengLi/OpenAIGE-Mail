@@ -1,6 +1,6 @@
 
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="oa-webmail-build" content="__OA_WEBMAIL_BUILD__">
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="oa-webmail-build" content="__OA_WEBMAIL_BUILD__"><meta name="oa-webmail-release" content="OPS2026YH12241397">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="color-scheme" content="light">
 <title>Openaige 邮箱</title>
@@ -1498,6 +1498,39 @@ html,body{max-width:100%;overscroll-behavior:none}
 #draftStatus:empty,#draftWarning[hidden]{display:none}
 #draftWarning{margin:0;padding:6px 16px;background:rgba(218,136,20,.1);color:var(--oa-ink);font-size:12px;line-height:1.45;overflow:auto;max-height:5.6em;flex-shrink:0}
 .reader-safety-note{font-size:13px;line-height:1.45;color:var(--oa-meta,#64748b);margin:0 0 14px;overflow-wrap:anywhere}
+/* Account menu is only four account/source actions; list and selection tools live with their content. */
+.list-commands,.select-commands{display:flex;align-items:center;flex:none;gap:3px}
+.list-commands{margin-inline-start:auto}
+.list-command,.select-act{display:inline-flex;align-items:center;justify-content:center;gap:4px;border:0;background:transparent;color:var(--oa-blue);border-radius:9px;min-height:38px;min-width:38px;padding:4px 8px;white-space:nowrap}
+.list-command:hover,.list-command:focus-visible,.select-act:hover,.select-act:focus-visible,.list-command[aria-pressed="true"]{background:var(--oa-tint)}
+.list-command .ic,.select-act .ic{width:18px;height:18px;flex:none}
+.select-act-label{font-size:12px;font-weight:570}
+.selbar.show{gap:5px;min-width:0;flex-wrap:wrap}
+.selbar.show>b{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.selbar .select-commands{margin-inline-start:auto}
+.selbar .select-done{margin-inline-start:0;flex:none}
+.mail-sidebar-build{flex:none;margin:5px 6px}
+.mail-sidebar-build:empty,.reader-preference[hidden]{display:none!important}
+.mail-sidebar-build .oa-build-footer{padding:6px 4px}
+.account-sheet .account-sheet-entry{padding:2px 0;gap:6px}
+.account-sheet .account-sheet-select{border-radius:9px;min-height:58px;box-shadow:none}
+.account-sheet .account-sheet-select[aria-current="true"]{background:var(--oa-tint);color:var(--oa-blue)}
+.account-sheet .account-sheet-select[aria-current="true"] b{color:var(--oa-blue)}
+.account-sheet .selected-account-mark{background:var(--oa-blue);border-color:var(--oa-blue);color:#fff}
+.account-sheet .selected-account-mark .ic{color:#fff;stroke-width:2}
+.account-sheet .account-sheet-remove{flex:none}
+.reader-preference{display:flex;justify-content:flex-end;margin:-8px 0 9px}
+.reader-preference button{min-height:30px;white-space:nowrap;font-size:12px;color:var(--oa-meta);padding:3px 7px;border-radius:8px}
+.reader-preference button[aria-pressed="true"]{color:var(--oa-blue)}
+.reader-preference button:hover,.reader-preference button:focus-visible{background:var(--oa-tint)}
+@media(max-width:899px){
+ .list-command,.select-act{min-height:44px;min-width:44px;padding:3px}
+ .list-commands,.select-commands{gap:1px}
+ .select-act-label{display:none}
+ .selbar.show{padding-inline:12px;gap:3px}
+ .reader-preference button{min-height:44px}
+ .reader-preference{margin:-8px 0 4px}
+}
 </style></head><body>
 <div id="app"></div>
 <script>
@@ -1505,6 +1538,9 @@ html,body{max-width:100%;overscroll-behavior:none}
 (function(global){
 "use strict";
 const current=document.querySelector('meta[name="oa-webmail-build"]')?.content||"";
+ const release=document.querySelector('meta[name="oa-webmail-release"]')?.content||"";
+ // Release label is fixed per published build. Content fingerprint remains internal.
+ const releaseLabel=/^OPS\d{4}YH\d{8}$/.test(release)?release:"未标记";
 const valid=/^[0-9a-f]{12}$/.test(current)&&["/","/index.html"].includes(location.pathname);
 const controls=new Set();
 let latest="",status="",pendingWrites=0,checking=null,lastCheck=0,banner=null;
@@ -1525,7 +1561,7 @@ function paint(){
  }
  for(const c of controls){
   if(!c.parent.isConnected){controls.delete(c);continue}
-  c.version.textContent="网页版本 "+current+(stale?" · 新版 "+latest:"");
+  c.version.textContent="网页版本 "+releaseLabel+(stale?" · 有新版":"");
   c.button.textContent=stale?"刷新网页":checking?"检查中…":"检查更新";
   c.button.disabled=!!checking||stale&&!canRefresh;
   const note=stale?(canRefresh?"有新版可用":"完成当前操作后刷新"):status;
@@ -2006,7 +2042,7 @@ const ICONS={
  check:'<path d="M20 6 9 17l-5-5"/>',
  x:'<path d="M18 6 6 18M6 6l12 12"/>',
  restore:'<path d="M3 12a9 9 0 1 0 2.6-6.4"/><path d="M3 3v6h6"/>',
- unread:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+ unread:'<rect x="3" y="7" width="16" height="12" rx="2"/><path d="m3 9 8 5 8-5"/><circle cx="20" cy="5" r="2.5" fill="currentColor" stroke="none"/>',
  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
  note:'<path d="M6 3h9l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M15 3v5h4M8 12h7M8 16h7"/>',
  archive:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9m-10 4h6"/>',
@@ -2440,7 +2476,7 @@ function drawAccountSheet(view="list",target=""){
  if(view==="add"&&workspaceAtLimit())view="list";
  accountView=view;box.classList.toggle("account-sheet-list-mode",view==="list");
  const heading=box.querySelector("h2"),body=box.querySelector(".account-sheet-body");
- heading.textContent=view==="add"?"添加邮箱":view==="remove"?"移除邮箱":"邮箱账户";
+ heading.textContent=view==="add"?"添加邮箱":view==="remove"?"移除邮箱":"切换账号";
  if(view==="add"){
   body.innerHTML=credentialFormMarkup(true);
   bindMailCredentials(body.querySelector("form"),"", "", "/api/workspace/add", async(data,credentials)=>{
@@ -2506,7 +2542,8 @@ function drawAccountSheet(view="list",target=""){
   search.addEventListener("input",filter);filter()
  }
 }
-async function openMailAccounts(){
+async function openMailAccounts(view="list"){
+ view=view==="add"?"add":"list";
  if(accountBusy||$("#composeOverlay")||$("#mailAccounts"))return;
  if(!mailWorkspace){
   if(!workspaceAvailable)return;
@@ -2524,7 +2561,7 @@ async function openMailAccounts(){
  accountFilter="";accountOpener=document.activeElement;const box=document.createElement("dialog");box.id="mailAccounts";box.className="account-sheet";
  box.setAttribute("aria-labelledby","accountSheetTitle");
  box.innerHTML=`<header class="account-sheet-head"><h2 id="accountSheetTitle">邮箱账户</h2><button type="button" class="icon-btn account-sheet-close" aria-label="关闭账号管理">${ic("x")}</button></header><div class="account-sheet-body"></div>`;
- document.body.appendChild(box);drawAccountSheet();box.showModal();refreshAccountViewport();
+ document.body.appendChild(box);drawAccountSheet(view);box.showModal();refreshAccountViewport();
  box.querySelector(".account-sheet-close").onclick=()=>dismissMailAccounts();
  box.addEventListener("cancel",e=>{e.preventDefault();dismissMailAccounts()});
  box.addEventListener("click",e=>{if(e.target!==box)return;
@@ -2655,6 +2692,7 @@ function shell(){closeMoreMail(false);resetMailTranslation();cancelMailCidReader
   <div class="side-brand"><div class="mark">${ic("mail")}</div><b>Openaige 邮箱</b></div>
   <button class="compose-btn" type="button" onclick="compose()">${ic("compose","ic sm")}写信</button>
   <nav class="folders" id="folders" aria-label="邮箱和文件夹"></nav>
+  <div class="mail-sidebar-build" id="mailBuildZone"></div>
   <div class="side-foot"><div class="who" title="${esc(me)}">${esc(me)}</div>
    <button type="button" onclick="logout()">${ic("logout","ic sm")}${mailWorkspace?"退出所有邮箱":"退出登录"}</button></div>
  </aside>
@@ -2662,6 +2700,11 @@ function shell(){closeMoreMail(false);resetMailTranslation();cancelMailCidReader
   <section class="listpane" aria-labelledby="folderTitle">
    <div class="list-head"><div class="list-title">
     <h2 id="folderTitle" tabindex="-1"></h2><span class="mail-scope-label" title="${esc(me)}">${mailWorkspace&&!allInbox?esc(me):""}</span><span class="count" id="folderCount"></span>
+    <div class="list-commands" role="group" aria-label="邮件列表操作">
+     ${!allInbox?'<button type="button" class="list-command" id="mailSearchToggle" aria-label="搜索邮件" title="搜索邮件" aria-controls="mailSearchWrap" aria-expanded="'+String(!!(searchShown||query))+'" onclick="showMailSearch()">'+ic("search")+'</button>':""}
+     <button type="button" class="list-command" id="refreshBtn" aria-label="刷新邮件" title="刷新邮件" onclick="listView(true)">${ic("refresh")}</button>
+     ${!allInbox&&fixedFolderKey(folder)?'<button type="button" class="list-command" id="mailSelectToggle" aria-label="选择邮件" title="选择邮件" aria-pressed="'+String(mailSelectMode)+'" onclick="setMailSelection(!mailSelectMode)">'+ic("check")+'</button>':""}
+    </div>
    </div>
      <div class="list-search" id="mailSearchWrap" ${!allInbox&&(searchShown||query)?"":"hidden"}>
        <form class="search" id="searchBox" role="search">
@@ -2692,7 +2735,7 @@ function shell(){closeMoreMail(false);resetMailTranslation();cancelMailCidReader
   <button type="button" onclick="compose()" aria-label="写信">${ic("compose","ic sm")}写信</button></footer>
  </div>
  <button class="fab" type="button" onclick="compose()" aria-label="写信">${ic("compose")}</button>`;
- renderFolders();phoneShellState();updateToolbarIdentity();
+ renderFolders();phoneShellState();updateToolbarIdentity();globalThis.OAMailBuild?.mount($("#mailBuildZone"));
  const q=$("#q"),form=$("#searchBox");
  q.oninput=()=>form.classList.toggle("has",!!q.value);
  form.onsubmit=e=>{e.preventDefault();doSearch()};
@@ -2845,14 +2888,14 @@ function updateToolbarIdentity(){
 function showMailSearch(){
  if(allInbox||phoneMailboxes||$("#workspace")?.classList.contains("reading"))return;
  const wrap=$("#mailSearchWrap"),q=$("#q");if(!wrap||!q)return;
- searchShown=true;wrap.hidden=false;q.focus({preventScroll:true})
+ searchShown=true;wrap.hidden=false;$("#mailSearchToggle")?.setAttribute("aria-expanded","true");q.focus({preventScroll:true})
 }
 function hideMailSearch(){
  const wrap=$("#mailSearchWrap");if(!wrap)return;
- searchShown=false;wrap.hidden=true;
+ searchShown=false;wrap.hidden=true;$("#mailSearchToggle")?.setAttribute("aria-expanded","false");
  if(query)clearSearch(false);
  else if($("#q"))$("#q").value="";
- $("#mailMoreTrigger")?.focus({preventScroll:true})
+ $("#mailSearchToggle")?.focus({preventScroll:true})
 }
 function setMailSelection(on,focus=true){
  const workspace=$("#workspace");
@@ -2887,56 +2930,23 @@ function closeMoreMail(restore=true){
  return true
 }
 function mailMoreGroups(){
- const reading=$("#workspace")?.classList.contains("reading"),present=!!(cur&&curRef&&reading);
- const listOpen=!reading&&!phoneMailboxes;
- const groups=[];
- const choice=(label,icon,run,x={})=>({label,icon,run,...x});
- const session=[];
- if(workspaceAvailable)session.push(choice("管理邮箱","mail",openMailAccounts));
- const prefMember=present?curRef.member:activeMember;
- if((!allInbox||present)&&localMailKey(prefMember)&&localPreferenceAvailable(prefMember)){
-  const inZone=mailDeviceUtc8();
-  const autoLabel=!inZone?"自动翻译仅限 UTC+8":mailAutoDisabled(prefMember)?"开启自动翻译（设备端）":"关闭自动翻译（设备端）";
-  session.push(choice(autoLabel,"globe",()=>changeLocalAutoPreference(prefMember),{disabled:!inZone}))
- }
- // Authentication is initiated from the independent private plugin, not this normal mail menu.
- if(present){
-  const operations=[];
-  // Current message operations live together in the visible reader footer.
-  if($("#openMailAttachments a"))operations.push(choice("查看附件","clip",focusMailAttachments));
-  if(operations.length)groups.push({label:"当前邮件",items:operations})
- }
- const mailbox=[choice("写邮件","compose",()=>compose())];
- if(listOpen){
-  if(!allInbox)mailbox.push(choice("搜索邮件","search",showMailSearch));
-  mailbox.push(choice("刷新邮件","refresh",()=>listView(true)));
-  if(!allInbox&&fixedFolderKey(folder))mailbox.push(choice(mailSelectMode?"完成选择":"选择邮件","check",()=>setMailSelection(!mailSelectMode)))
- }
- groups.push({label:"邮件",items:mailbox});
- if(listOpen&&mailSelectMode&&selected.size&&!allInbox&&fixedFolderKey(folder)){
-  const batch=[choice("标为已读","check",()=>act("read"))];
-  if(folder==="trash")batch.push(choice("恢复所选","restore",()=>act("restore")),
-   choice("彻底删除所选","trash",()=>act("delete"),{danger:true}));
-  else if(folder==="drafts")batch.push(choice("删除所选草稿","trash",()=>act("delete_draft"),{danger:true}));
-  else batch.push(choice("移所选到回收站","trash",()=>act("trash"),{danger:true}));
-  groups.push({label:"已选 "+selected.size+" 封",items:batch})
- }
- if(session.length)groups.push({label:"邮箱设置",items:session});
- const project=[],source=document.querySelector(".source-list a.source-link");
- if(source)project.push(choice("源代码 · AGPL-3.0","globe",null,{href:source.getAttribute("href")}));
- project.push(choice(mailWorkspace?"退出所有邮箱":"退出登录","logout",logout));
- groups.push({label:"项目与会话",items:project});
- return groups
+ const source=document.querySelector(".source-list a.source-link");
+ return [{label:"",items:[
+  {label:"添加账号",icon:"plus",run:()=>openMailAccounts("add"),disabled:!workspaceAvailable},
+  {label:"切换账号",icon:"mail",run:()=>openMailAccounts("list"),disabled:!workspaceAvailable},
+  {label:"退出登录",icon:"logout",run:logout},
+  {label:"开源代码",icon:"globe",href:source?.getAttribute("href")||"https://github.com/Mr-YuHengLi/OpenAIGE-Mail"}
+ ]}]
 }
 function openMoreMail(button){
  if(accountBusy||$("#mailMore")||$("#mailAccounts")||$("#composeOverlay"))return;
  const dialog=document.createElement("dialog");
  dialog.id="mailMore";dialog.className="mail-more";dialog.setAttribute("aria-labelledby","mailMoreTitle");
- dialog.innerHTML=`<header class="mail-more-head"><h2 id="mailMoreTitle">更多</h2><button type="button" class="icon-btn" data-more-close aria-label="关闭更多">${ic("x")}</button></header><div class="mail-more-body"></div>`;
+ dialog.innerHTML=`<header class="mail-more-head"><h2 id="mailMoreTitle">账号</h2><button type="button" class="icon-btn" data-more-close aria-label="关闭更多">${ic("x")}</button></header><div class="mail-more-body"></div>`;
  const body=dialog.querySelector(".mail-more-body");
  for(const group of mailMoreGroups()){
   const section=document.createElement("section");section.className="mail-more-group";
-  const h=document.createElement("h3");h.textContent=group.label;section.append(h);
+  if(group.label){const h=document.createElement("h3");h.textContent=group.label;section.append(h)}
   for(const choice of group.items){
    const b=document.createElement(choice.href?"a":"button");
    b.className="mail-more-item"+(choice.danger?" danger":"");b.innerHTML=ic(choice.icon,"ic sm");
@@ -2953,7 +2963,7 @@ function openMoreMail(button){
   body.append(section)
  }
  menuOrigin=button;button?.setAttribute("aria-expanded","true");
- document.body.append(dialog);dialog.showModal();globalThis.OAMailBuild?.mount(body);
+ document.body.append(dialog);dialog.showModal();
  dialog.querySelector("[data-more-close]").onclick=()=>closeMoreMail();
  dialog.addEventListener("cancel",e=>{e.preventDefault();closeMoreMail()});
  dialog.addEventListener("click",e=>{if(e.target!==dialog)return;
@@ -2968,7 +2978,7 @@ function primaryReaderCommand(ref,m=cur){
  const removal=ref.folder==="trash"?btn("彻底删除","trash","actOnOpen('delete')"):btn("删除","trash","actOnOpen('trash')","移到回收站");
  const restore=ref.folder==="trash"?btn("恢复","restore","actOnOpen('restore')","恢复邮件"):"";
  const replies=m?.reply_headers_incomplete===true?"":btn("回复","reply","reply()")+btn("回复全部","reply","reply(true)");
- return removal+btn("未读","unread","actOnOpen('unread')","标为未读")+replies+btn("转发","forward","forward()")+restore
+ return removal+btn("标为未读","unread","actOnOpen('unread')","标为未读")+replies+btn("转发","forward","forward()")+restore
 }
 
 /* ---------- list and stable message identity ---------- */
@@ -3162,12 +3172,19 @@ function renderList(d,member,all){
 }
 function renderSelbar(){
  const bar=$("#selbar"),workspace=$("#workspace");if(!bar||!workspace)return;
- const on=mailSelectMode&&!allInbox&&fixedFolderKey(folder);
+ const on=mailSelectMode&&!allInbox&&fixedFolderKey(folder),toggle=$("#mailSelectToggle");
  workspace.classList.toggle("is-selecting",on);
+ if(toggle){
+  toggle.setAttribute("aria-pressed",String(on));
+  toggle.setAttribute("aria-label",on?"完成选择":"选择邮件");toggle.title=on?"完成选择":"选择邮件"
+ }
  if(!on){bar.className="selbar";bar.replaceChildren();return}
+ const batch=(label,icon,action)=>'<button type="button" class="select-act" aria-label="'+label+'" title="'+label+'" onclick="act(\''+action+'\')">'+ic(icon)+'<span class="select-act-label">'+label+'</span></button>';
+ const commands=selected.size?batch("标为已读","check","read")+
+  (folder==="trash"?batch("恢复所选","restore","restore")+batch("彻底删除所选","trash","delete"):
+   folder==="drafts"?batch("删除所选草稿","trash","delete_draft"):batch("移所选到回收站","trash","trash")):"";
  bar.className="selbar show";
- bar.innerHTML=`<b role="status">${selected.size?"已选 "+selected.size+" 封":"轻点邮件进行选择"}</b>
-  <button type="button" class="select-done" onclick="setMailSelection(false)">完成</button>`
+ bar.innerHTML='<b role="status">'+(selected.size?"已选 "+selected.size+" 封":"轻点邮件进行选择")+'</b><div class="select-commands" role="group" aria-label="所选邮件操作">'+commands+'</div><button type="button" class="select-done" onclick="setMailSelection(false)">完成</button>'
 }
 function toggleSel(ref,button){
  const next=!selected.has(ref.key);if(next)selected.set(ref.key,ref);else selected.delete(ref.key);
@@ -3739,6 +3756,7 @@ function renderDetail(m,ref){
    <div class="when" title="${esc(fmtFull(m.date))}">${esc(fmtFull(m.date).replace(new Date().getFullYear()+"年",""))}</div></div>
 
   ${ref.folder==="drafts"&&draftEditorRefs(m,ref)===null?'<p class="reader-safety-note" role="status">草稿格式或版本暂无法核实，请在原邮箱编辑；原稿已保留。</p>':m.reply_headers_incomplete===true?'<p class="reader-safety-note" role="status">该邮件的回复地址暂无法核实。</p>':""}
+  <div class="reader-preference" id="readerPreference" hidden><button type="button" id="readerAutoToggle" aria-pressed="true" onclick="toggleReaderAutoTranslation()">自动翻译：开</button></div>
   <div id="mbody" role="region" aria-label="邮件原文" tabindex="-1"></div>
   ${atts.length?`<div class="attachs" id="openMailAttachments">${atts.map(a=>`
    <a class="attach" href="${esc(mailUrl("/api/attachment",ref,{idx:String(Number(a.idx))},true))}">${ic("file")}
@@ -3751,7 +3769,7 @@ function renderDetail(m,ref){
   translationStatus.textContent=translation?"":mailTranslationStatus||(!mailTranslationAllowed(ref)?"当前视图仅支持原文。":"");
   translationStatus.hidden=!translationStatus.textContent
  }
- layoutReaderActions();paintMailTranslation();$("#detailScroll").scrollTop=0;
+ layoutReaderActions();paintMailTranslation();updateReaderAutoToggle();$("#detailScroll").scrollTop=0;
  syncLocalReaderTranslation(m,ref)
 }
 let readerTextMap=null,mailTranslationStatus="",mailReaderChoice="auto";
@@ -3791,11 +3809,23 @@ function setMailAutoDisabled(member,off){
  }catch{}
 }
 function localPreferenceAvailable(member){return !!(localMailKey(member)&&browserTranslationEngine())}
+function updateReaderAutoToggle(){
+ const box=$("#readerPreference"),button=$("#readerAutoToggle"),ref=curRef;
+ if(!box||!button)return;
+ const available=!!(cur&&ref&&mailDeviceUtc8()&&localPreferenceAvailable(ref.member)&&mailTranslationAllowed(ref));
+ box.hidden=!available;if(!available)return;
+ const enabled=!mailAutoDisabled(ref.member);
+ button.setAttribute("aria-pressed",String(enabled));button.textContent=enabled?"自动翻译：开":"自动翻译：关";
+ button.title="切换当前邮箱 UTC+8 设备端自动翻译"
+}
+function toggleReaderAutoTranslation(){
+ if(cur&&curRef&&mailTranslationAllowed(curRef))changeLocalAutoPreference(curRef.member)
+}
 function changeLocalAutoPreference(member){
  if(!mailDeviceUtc8()||!localPreferenceAvailable(member))return;
  const off=!mailAutoDisabled(member);setMailAutoDisabled(member,off);
  if(off&&translationPending?.automatic&&curRef?.member===member){cancelBrowserTranslation();mailTranslationStatus=""}
- paintMailTranslation();
+ paintMailTranslation();updateReaderAutoToggle();
  if(!off&&cur&&curRef?.member===member&&mailReaderChoice==="auto"&&!mailAutoAttempted)syncLocalReaderTranslation(cur,curRef)
 }
 function mailTranslationAllowed(ref){
