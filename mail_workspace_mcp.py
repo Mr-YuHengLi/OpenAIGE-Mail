@@ -27,6 +27,11 @@ AS_PATH = "/.well-known/oauth-authorization-server" + ISSUER_PATH
 NATIVE_ISSUER = "/mail-native-workspace-oauth"
 NATIVE_RESOURCE = "/mcp-native-workspace-mail"
 NATIVE_CLIENT = "openaige-mail-sites-owner-v1"
+NATIVE_ACTIONS_CLIENT = "openaige-mail-sites-actions-v1"
+NATIVE_ACTIONS_ISSUER = "/mail-native-actions-oauth"
+NATIVE_ACTIONS_RESOURCE = "/mcp-native-actions-mail"
+# This separate opt-in client only returns to the existing canonical private Site.
+NATIVE_ACTIONS_CALLBACK = "https://openaige-enterprise-mail-cloud.yuheng-li.chatgpt.site/workspace/actions/callback"
 # Validate the admin-configured callback once, then compare requests to the
 # entire pre-registered URI by exact equality. No host comes from a request.
 NATIVE_CALLBACK = re.compile(r"https://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.chatgpt\.site/workspace/callback\Z")
@@ -201,11 +206,12 @@ class _ReadOps:
 
 
 class WorkspaceAdapter:
-    def __init__(self,app,*,client=DEFAULT_CLIENT,redirect=OFFICIAL_REDIRECT,accounts=(),write=False,send=False,native=False):
+    def __init__(self,app,*,client=DEFAULT_CLIENT,redirect=OFFICIAL_REDIRECT,accounts=(),write=False,send=False,native=False,native_actions=False):
         if (not HOST.fullmatch(app.DOMAIN) or not CLIENT_ID.fullmatch(client)
                 or client in ("openaige-mail-chatgpt","openaige-mail-public-chatgpt","openaige-selfhost-mail-chatgpt")
-                or (native and (client!=NATIVE_CLIENT or not NATIVE_CALLBACK.fullmatch(redirect) or write or send))
-                or (not native and (client==NATIVE_CLIENT or (redirect!=OFFICIAL_REDIRECT and not OFFICIAL_ALT.fullmatch(redirect))))
+                or (native and (native_actions or client!=NATIVE_CLIENT or not NATIVE_CALLBACK.fullmatch(redirect) or write or send))
+                or (native_actions and (client!=NATIVE_ACTIONS_CLIENT or redirect!=NATIVE_ACTIONS_CALLBACK or not write))
+                or (not (native or native_actions) and (client in (NATIVE_CLIENT,NATIVE_ACTIONS_CLIENT) or (redirect!=OFFICIAL_REDIRECT and not OFFICIAL_ALT.fullmatch(redirect))))
                 or send and not write):
             raise ValueError("invalid private workspace OAuth configuration")
         self.app,self.client,self.redirect=app,client,redirect
@@ -215,17 +221,32 @@ class WorkspaceAdapter:
             raise ValueError("configure up to ten mailbox identities in the private workspace allowlist")
         self.origin="https://"+app.DOMAIN
         self.native=native
-        self.issuer_path=NATIVE_ISSUER if native else ISSUER_PATH
-        self.resource_path=NATIVE_RESOURCE if native else RESOURCE_PATH
+        self.native_actions=native_actions
+        self.issuer_path=NATIVE_ACTIONS_ISSUER if native_actions else NATIVE_ISSUER if native else ISSUER_PATH
+        self.resource_path=NATIVE_ACTIONS_RESOURCE if native_actions else NATIVE_RESOURCE if native else RESOURCE_PATH
         self.issuer=self.origin+self.issuer_path
         self.resource=self.origin+self.resource_path
         self.metadata_path="/.well-known/oauth-protected-resource"+self.resource_path
         self.metadata=self.origin+self.metadata_path
         self.scopes=("mail.read","mail.history","mail.attachments")+(("mail.write",) if write else ())+(("mail.send",) if send else ())
         self.tools=GROUP_TOOLS+action_tools(self.scopes)
-        if native:
-            self.scopes=("mail.read",)
-            self.tools=[t for t in GROUP_TOOLS if t["name"] in ("get_profile","list_mailboxes","list_mail","search_mail","read_mail")]
+        if native or native_actions:
+            self.scopes=("mail.read","mail.write")+(("mail.send",) if send else ()) if native_actions else ("mail.read",)
+            self.tools=[t for t in GROUP_TOOLS if t["name"] in ("get_profile","list_mailboxes","list_mail","search_mail","read_mail")]+action_tools(self.scopes)
+        # A disabled native SMTP switch forbids a NEW send grant and all
+        # approval/dispatch operations, but must not erase a previous
+        # member's exact authorization to reconcile a previously sent draft.
+        self.existing_scopes=self.scopes
+        if native_actions:
+            for t in self.tools:
+                if t["name"]=="set_read":
+                    t["description"]+=" Requires mail.read as well as mail.write for this selected mailbox."
+                    sec=[{"type":"oauth2","scopes":["mail.read","mail.write"]}]
+                    t["securitySchemes"]=sec
+                    t["_meta"]["securitySchemes"]=sec
+        if native_actions and not send:
+            self.existing_scopes=self.scopes+("mail.send",)
+            self.tools+= [t for t in action_tools(self.existing_scopes) if t["name"]=="send_status"]
         self.reader=_ReadOps(app)
         self.actions=WorkspaceActions(self)
         self.http_slots=threading.BoundedSemaphore(8)
@@ -244,6 +265,9 @@ class WorkspaceAdapter:
     def init_db(self):
         with self.db() as c:
             c.executescript("""
+              CREATE TABLE IF NOT EXISTS ws_mcp_login_resumes(ticket TEXT PRIMARY KEY,browser TEXT NOT NULL,
+                  client TEXT NOT NULL,resource TEXT NOT NULL,resume TEXT NOT NULL,expires INTEGER NOT NULL);
+              CREATE INDEX IF NOT EXISTS ws_mcp_login_resume_exp ON ws_mcp_login_resumes(expires);
               CREATE TABLE IF NOT EXISTS ws_mcp_profiles(wid TEXT PRIMARY KEY,profile TEXT NOT NULL UNIQUE);
               CREATE TABLE IF NOT EXISTS ws_mcp_epochs(wid TEXT NOT NULL,mid TEXT NOT NULL, v INTEGER NOT NULL,
                                                         PRIMARY KEY(wid,mid));
@@ -306,7 +330,7 @@ class WorkspaceAdapter:
 
     @staticmethod
     def cleanup(c,t):
-        for table,field in (("ws_mcp_consents","expires"),("ws_mcp_codes","expires"),
+        for table,field in (("ws_mcp_login_resumes","expires"),("ws_mcp_consents","expires"),("ws_mcp_codes","expires"),
               ("ws_mcp_grants","grant_until"),("ws_mcp_rotated","expires")):
             c.execute(f"DELETE FROM {table} WHERE {field}<=?",(t,))
 
@@ -365,7 +389,7 @@ class WorkspaceAdapter:
         m=self.member(c,family["wid"],member_row["mid"],with_secret)
         if not self.same_binding(m,member_row):
             return None
-        scoped=member_scope(member_row["scope"],set(self.scopes)&set(family["scope"].split()))
+        scoped=member_scope(member_row["scope"],set(self.existing_scopes)&set(family["scope"].split()))
         if not scoped:return None
         m.update(id=member_row["id"],family=family["id"],scopes=frozenset(scoped.split()),
                  scope=scoped,grant_until=family["grant_until"])
@@ -483,6 +507,119 @@ class WorkspaceAdapter:
             '<a href="/" target="_blank" rel="noopener noreferrer">打开 Webmail</a></p>')
 
 
+    def native_resume_cookie(self,h):
+        name="__Host-wm_native_action_resume" if getattr(self,"native_actions",False) else "__Host-wm_native_read_resume"
+        vals=[part.strip().partition("=")[2] for raw in h.headers.get_all("Cookie",[])
+              for part in raw.split(";") if part.strip().partition("=")[0]==name]
+        return name, vals[0] if len(vals)==1 and valid_token(vals[0]) else None
+
+    @staticmethod
+    def native_resume_cookie_value(name,value,age):
+        return f"{name}={value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age={age}"
+
+    def native_login_page(self,h,resume):
+        # The caller has validated the complete OAuth query. Keep that query
+        # server-side and re-use the existing first-party credential form in
+        # this browser, not an independent tab or a user-controlled next URL.
+        boot="enterMailApp();\n</script></body></html>"
+        complete="d=>beginMailbox(d.email)"
+        index=self.app.INDEX_HTML
+        # The exact existing boot and credential completion anchors must both
+        # match; otherwise fail safely rather than loading the ordinary inbox.
+        if index.count(boot)!=1 or index.count(complete)!=1:
+            return self.page(h,"授权登录暂不可用","<p>请回 ChatGPT 重新开始授权。</p>",503)
+        cookie,old=self.native_resume_cookie(h)
+        ticket=token("wrl_");browser=token("");t=now()
+        with self.db(write=True) as c:
+            self.cleanup(c,t)
+            if old:
+                c.execute("DELETE FROM ws_mcp_login_resumes WHERE browser=? AND client=? AND resource=?",
+                          (digest(old),self.client,self.resource))
+            if c.execute("SELECT COUNT(*) FROM ws_mcp_login_resumes WHERE client=? AND resource=?",
+                         (self.client,self.resource)).fetchone()[0]>=128:
+                return self.page(h,"授权繁忙","<p>请等待五分钟后从 ChatGPT 重新开始。</p>",503)
+            c.execute("INSERT INTO ws_mcp_login_resumes VALUES(?,?,?,?,?,?)",
+                      (digest(ticket),digest(browser),self.client,self.resource,resume,t+300))
+        script="const resumeTicket="+json.dumps(ticket)+";\nconst resumePost="+json.dumps(self.issuer_path+"/resume-login")+";\n"+r"""
+let nativeLoginBusy=false;
+function nativeLoginSubmit(decision){
+ const f=document.createElement("form");f.method="post";f.action=resumePost;
+ for(const [key,value] of [["ticket",resumeTicket],["decision",decision]]){
+  const item=document.createElement("input");item.type="hidden";item.name=key;item.value=value;f.append(item)
+ }
+ document.body.append(f);f.submit()
+}
+function nativeLoginCancel(target){
+ const cancel=document.createElement("button");cancel.type="button";cancel.className="chip-btn";
+ cancel.textContent="取消授权";cancel.style.marginTop="12px";
+ cancel.onclick=()=>{if(!nativeLoginBusy){nativeLoginBusy=true;nativeLoginSubmit("cancel")}};
+ target.append(cancel)
+}
+function nativeLoginPanel(text,button,run){
+ app.innerHTML='<div class="login-wrap"><div class="login login-providers"><div class="brand"><h1>连接 Webmail 邮箱</h1><p id="nativeLoginNote"></p></div><p id="nativeLoginError" class="err" role="alert"></p><button class="btn-primary" type="button" id="nativeLoginNext"></button></div></div>';
+ $("#nativeLoginNote").textContent=text;
+ const next=$("#nativeLoginNext");next.textContent=button;next.onclick=async()=>{
+  if(nativeLoginBusy)return;next.disabled=true;$("#nativeLoginError").textContent="";
+  try{await run()}catch(e){$("#nativeLoginError").textContent=e.message||"请重试";next.disabled=false}
+ };
+ nativeLoginCancel(next.parentElement)
+}
+async function completeNativeOAuthLogin(){
+ if(nativeLoginBusy)return;
+ nativeLoginBusy=true;
+ try{
+  const w=await api("/api/workspace/start",{method:"POST",body:"{}"});
+  if(!w||!Array.isArray(w.members)||!w.members.length)throw new Error("此浏览器没有已连接的邮箱，请取消后重新授权。");
+  nativeLoginSubmit("resume")
+ }catch(e){nativeLoginBusy=false;throw e}
+}
+async function beginNativeOAuthLogin(){
+ try{
+  let found=false;
+  try{const w=await api("/api/workspace");found=Array.isArray(w.members)&&w.members.length>0}catch(e){if(![401,409].includes(e.status))throw e}
+  if(!found){const a=await api("/api/me");found=typeof a.email==="string"&&!!a.email}
+  if(found){nativeLoginPanel("此浏览器已有邮箱登录。继续后请选择允许 ChatGPT 使用的邮箱和权限。","继续授权",completeNativeOAuthLogin);return}
+  loginView();
+  const form=$("#loginForm"),description=form?.querySelector(".brand p");
+  if(description)description.textContent="登录此 Webmail 后返回本次授权。密码仅在此网站使用。";
+  document.querySelector(".source-login > .source-link")?.remove();
+  if(form)nativeLoginCancel(form);
+ }catch(e){
+  nativeLoginPanel("暂时不能检查邮箱登录状态。请重试，超过五分钟请从 ChatGPT 重新开始授权。","重试",beginNativeOAuthLogin)
+ }
+}
+beginNativeOAuthLogin();
+"""
+        index=index.replace(complete,"()=>completeNativeOAuthLogin()",1).replace(boot,script+"\n</script></body></html>",1)
+        h.send_bytes(200,index,"text/html; charset=utf-8",
+                     {"Referrer-Policy":"same-origin","Set-Cookie":self.native_resume_cookie_value(cookie,browser,300)},"no-store")
+
+    def resume_login(self,h,q):
+        fields(q,{"ticket","decision"})
+        ticket,decision=one(q,"ticket",""),one(q,"decision","")
+        name,browser=self.native_resume_cookie(h)
+        if not self.browser_post(h,self.origin) or not valid_token(ticket,"wrl_") or not browser or decision not in ("resume","cancel"):
+            return self.err(h,403)
+        with self.db(write=True) as c:
+            row=c.execute("SELECT * FROM ws_mcp_login_resumes WHERE ticket=?",(digest(ticket),)).fetchone()
+            if (not row or not self.same_client(row) or row["expires"]<=now()
+                    or not hmac.compare_digest(row["browser"],digest(browser))):
+                return self.page(h,"授权已过期或不可用","<p>请回 ChatGPT 重新开始授权。</p>",410)
+            if decision=="resume" and not self.browser(h,c):
+                return self.page(h,"未检测到此浏览器登录","<p>请返回上一步，登录完成后继续；或者从 ChatGPT 重新开始授权。</p>",403)
+            # The stored path comes only from authorize(), after all request
+            # fields were validated. Check the route once more before using it.
+            p=urlsplit(row["resume"])
+            if p.scheme or p.netloc or p.fragment or p.path!=self.issuer_path+"/authorize":
+                return self.err(h,400)
+            if decision=="cancel":
+                state=one(parse_qs(p.query,keep_blank_values=True),"state","")
+                if not STATE.fullmatch(state):return self.err(h,400)
+                location=self.redirect+"?"+urlencode({"state":state,"iss":self.issuer,"error":"access_denied"})
+            else:location=row["resume"]
+            c.execute("DELETE FROM ws_mcp_login_resumes WHERE ticket=?",(digest(ticket),))
+        h.send_bytes(303,b"","text/plain",{"Location":location,"Set-Cookie":self.native_resume_cookie_value(name,"",0)},"no-store")
+
     def new_intent(self,c,wid,kind,snapshot,challenge="",state=""):
         t=now()
         self.cleanup(c,t)
@@ -516,7 +653,9 @@ class WorkspaceAdapter:
         resume=self.issuer_path+"/authorize?"+urlencode({k:v[0] for k,v in q.items()})
         with self.db() as c:
             session=self.browser(h,c)
-        if not session:return self.login_page(h,resume)
+        if not session:
+            if self.native or getattr(self,"native_actions",False):return self.native_login_page(h,resume)
+            return self.login_page(h,resume)
         with self.db(write=True) as c:
             session=self.browser(h,c)
             if not session:return self.login_page(h,resume)
@@ -536,7 +675,7 @@ class WorkspaceAdapter:
                                            ("mail.send","允许逐封确认后发送（须同时选中这同一邮箱的草稿权限）"))
                            if r in scope.split())
             groups.append("<fieldset><legend>"+html.escape(b["account"]+" · "+spec.label)+"</legend>"+rights+"</fieldset>")
-        return self.page(h,"授权给私用 ChatGPT Sites 插件（只读）" if self.native else "选择要连接的邮箱",
+        return self.page(h,"原生 ChatGPT 多邮箱 · 独立读写与逐封发信授权" if self.native_actions else "授权给私用 ChatGPT Sites 插件（只读）" if self.native else "选择要连接的邮箱",
           "<p>只将勾选的邮箱和勾选的权限交给当前 AI 连接，最多十个。后来添加的邮箱不会自动授权。</p>"
           +("<p>本客户端仅可按需读取，不可发送、写入或标记邮件已读。</p>" if self.native else
             "<p>发信不靠聊天中的确认；每一封都须在 Webmail 核对发件人、收件人和正文。</p>")+
@@ -676,7 +815,7 @@ class WorkspaceAdapter:
             if requested and not set(requested.split())<=set(f["scope"].split()):
                 return None,"invalid_scope"
             live=self.members_of(c,f)
-            scope=scope_union({"scope":member_scope(m["scope"],requested.split() if requested else self.scopes)}
+            scope=scope_union({"scope":member_scope(m["scope"],requested.split() if requested else self.existing_scopes)}
                               for m in live.values())
             if not scope:return None,"invalid_grant"
             if c.execute("SELECT count(*) FROM ws_mcp_rotated WHERE family=?",(f["id"],)).fetchone()[0]>=2000:
@@ -725,7 +864,7 @@ class WorkspaceAdapter:
             perms=html.escape(", ".join(s for s in SCOPES if s in seen[mid]))
             parts.append("<p><strong>"+label+"</strong>："+perms+"</p>"
                          '<button name="account_id" value="'+mid+'">仅撤销此邮箱的 AI 授权</button>')
-        label="原生 ChatGPT 多邮箱（只读）" if self.native else "桌面多邮箱工作区"
+        label="原生 ChatGPT 多邮箱（读写与逐封发信）" if self.native_actions else "原生 ChatGPT 多邮箱（只读）" if self.native else "桌面多邮箱工作区"
         return self.page(h,"管理"+label+"授权",
              "<p>这里只撤销"+label+"对此邮箱的权限。其他客户端的授权、同一工作区其他邮箱和原有办公邮箱插件均不受影响。</p>"+
              '<form method="post" action="'+self.issuer_path+'/disconnect"><input type="hidden" name="nonce" value="'+nonce+'">'
@@ -913,9 +1052,9 @@ class WorkspaceAdapter:
             name,args=p.get("name"),p.get("arguments",{})
             if not isinstance(name,str) or not isinstance(args,dict) or set(p)-{"name","arguments","_meta"}:
                 return self.err(h,400)
-            if self.native and not any(t["name"]==name for t in self.tools):
+            if (self.native or self.native_actions) and not any(t["name"]==name for t in self.tools):
                 return self.err(h,400,"unknown_tool")
-            rights=READ_RIGHTS.get(name,ACTION_SCOPE.get(name,()))
+            rights=("mail.read","mail.write") if self.native_actions and name=="set_read" else READ_RIGHTS.get(name,ACTION_SCOPE.get(name,()))
             whole=self.authenticate(h)
             if not whole:
                 if not h.headers.get_all("Authorization",[]) and any(t["name"]==name for t in self.tools):
@@ -972,8 +1111,13 @@ class WorkspaceAdapter:
                         "Message not available.",
                     }
                     msg=str(e) if str(e) in known else "Invalid request."
-                    return h.send_json(200,{"jsonrpc":"2.0","id":rid,
-                           "result":{"content":[{"type":"text","text":msg}],"isError":True}})
+                    result={"content":[{"type":"text","text":msg}],"isError":True}
+                    # This specific exception is raised before a dispatch
+                    # claim. Never turn a network error into a "not sent"
+                    # result: an earlier attempt may have reached the provider.
+                    if self.native_actions and name=="send_approved" and msg=="Review this exact draft before sending.":
+                        result["structuredContent"]={"code":"approval_required","message":msg}
+                    return h.send_json(200,{"jsonrpc":"2.0","id":rid,"result":result})
                 except Exception:
                     return h.send_json(200,{"jsonrpc":"2.0","id":rid,
                        "result":{"content":[{"type":"text","text":"Mailbox temporarily unavailable."}],"isError":True}})
@@ -998,7 +1142,9 @@ class WorkspaceAdapter:
             self.issuer_path+"/revoke":self.revoke,self.issuer_path+"/disconnect":self.disconnect,
             self.issuer_path+"/confirm-send":self.actions.confirm,
         }
-        if self.native:
+        if self.native or getattr(self,"native_actions",False):
+            post[self.issuer_path+"/resume-login"]=self.resume_login
+        if self.native or (self.native_actions and "mail.send" not in self.scopes):
             get.pop(self.issuer_path+"/review-send",None)
             post.pop(self.issuer_path+"/confirm-send",None)
         if path not in get and path not in post and path!=self.resource_path:return False
@@ -1029,7 +1175,7 @@ class WorkspaceAdapter:
                 elif version and (len(version)!=1 or version[0] not in PROTO):self.err(h,400)
                 else:self.rpc(h)
             elif h.command=="POST" and path in post:
-                if path.endswith(("/consent","/disconnect","/confirm-send")):
+                if path.endswith(("/consent","/disconnect","/confirm-send","/resume-login")):
                     if not self.browser_post(h,self.origin):self.err(h,403)
                     else:post[path](h,self.form(h,CONSENT_FORM_FIELDS if path.endswith("/consent") else 16))
                 elif sources not in ([],["https://chatgpt.com"]):self.err(h,403)
@@ -1056,24 +1202,19 @@ def attach(app):
         native=WorkspaceAdapter(app,client=NATIVE_CLIENT,
             redirect=os.environ.get("WORKSPACE_MAIL_NATIVE_REDIRECT_URI",""),
             accounts=adapter.accounts,native=True)
+    actions=None
+    if os.environ.get("WORKSPACE_MAIL_NATIVE_ACTIONS_ENABLED")=="1":
+        actions=WorkspaceAdapter(app,client=NATIVE_ACTIONS_CLIENT,
+            redirect=NATIVE_ACTIONS_CALLBACK,accounts=adapter.accounts,
+            write=True,send=os.environ.get("WORKSPACE_MAIL_NATIVE_ACTIONS_SEND_ENABLED")=="1",native_actions=True)
     get0,post0=app.Handler.do_GET,app.Handler.do_POST
     def dispatch(h):
         p=urlsplit(h.path)
-        return adapter.dispatch(h,p) or (native is not None and native.dispatch(h,p))
+        return adapter.dispatch(h,p) or (native is not None and native.dispatch(h,p)) or (actions is not None and actions.dispatch(h,p))
     def get(h):
         if not dispatch(h):return get0(h)
     def post(h):
         if not dispatch(h):return post0(h)
     app.Handler.do_GET,app.Handler.do_POST=get,post
-    marker='<div class="side-foot"><div class="who" title="$'+'{esc(me)}">$'+'{esc(me)}</div>'
-    manage='<a class="source-link" href="/mail-workspace-oauth/manage" target="_blank" rel="noopener noreferrer">\u5de5\u4f5c\u533a AI \u90ae\u7bb1\u6388\u6743</a>'
-    if native is not None:
-        manage='<a class="source-link" href="/mail-workspace-oauth/manage" target="_blank" rel="noopener noreferrer">桌面多邮箱 · 工作区 AI 邮箱授权</a> · <a class="source-link" href="/mail-native-workspace-oauth/manage" target="_blank" rel="noopener noreferrer">原生 ChatGPT 多邮箱 · 只读授权</a>'
-    if app.INDEX_HTML.count(marker)==1:
-        app.INDEX_HTML=app.INDEX_HTML.replace(marker,marker+"<p>"+manage+"</p>",1)
-    # The ten-mailbox UI appends optional disabled / aria attributes.
-    marker='<button type="button" class="account-sheet-add" id="accountAdd"'
-    if app.INDEX_HTML.count(marker)==1:
-        pos=app.INDEX_HTML.index('</button>',app.INDEX_HTML.index(marker))+len('</button>')
-        app.INDEX_HTML=app.INDEX_HTML[:pos]+"<p>"+manage+"</p>"+app.INDEX_HTML[pos:]
+    # AI authorization and withdrawal are reachable from each plugin; the ordinary mailbox UI stays uncluttered.
     return adapter
