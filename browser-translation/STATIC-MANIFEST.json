@@ -1,0 +1,38 @@
+{
+  "LICENSE-MPL-2.0.txt": {
+    "size": 16725,
+    "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+  },
+  "THIRD-PARTY-NOTICES.txt": {
+    "size": 1824,
+    "sha256": "03b07a44c3f0b2b3cc24e485199c30d2879ef270b602582ff16f9ec54f56248f"
+  },
+  "bergamot-translator-worker.wasm": {
+    "size": 5243384,
+    "sha256": "65cf5be754ea6d44db018a38e1f4a5c2fb2d7ef601d0e0067abde4e3d145386f"
+  },
+  "engine.js": {
+    "size": 82410,
+    "sha256": "2cb354e739ba02cb04ee93da0c24f4b4d9de5e17c26fc41f1aeed4fb41811a5c"
+  },
+  "lex.50.50.enzh.s2t.bin.gz": {
+    "size": 3537095,
+    "sha256": "a6a86815587ea3920b9e61f19b6b69d8507944ed4a15d277639619ce0a709bc8"
+  },
+  "model.enzh.intgemm.alphas.bin.gz": {
+    "size": 30500315,
+    "sha256": "927de8ae55e97d9ebc29a051dfef37dd4310a1ee065b205f8e9cccfccb636a59"
+  },
+  "srcvocab.enzh.spm.gz": {
+    "size": 407784,
+    "sha256": "06a2e7c235ab702ab9018588048316e81546b5f24c02d293dab0b338549cfd01"
+  },
+  "trgvocab.enzh.spm.gz": {
+    "size": 425748,
+    "sha256": "6548dbda9f8636774f76a3d49b7a514f7d2084a0ced8883931aa07e736f6803b"
+  },
+  "worker.js": {
+    "size": 4374,
+    "sha256": "a2ed584d75a366b5b5a9fec33d99aaee169a5859038691ef70320654bd504c20"
+  }
+}
