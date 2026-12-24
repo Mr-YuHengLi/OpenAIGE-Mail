@@ -133,18 +133,20 @@ def renderer():
     source = Path(os.getenv("MAIL_TEST_UI", UI)).read_text(encoding="utf-8")
     css = segment(source, "<style>", "</style>") + "</style>"
     js = segment(source, "const MAIL_BODY_ELEMENTS=", "function renderDetail(")
-    if not os.getenv("MAIL_TEST_UI"):
-        old = segment(js, "function copyMailBodyNodes(", "function renderMailBody(")
-        js = js.replace(old, (HERE / "copy_mail_body.inc").read_text(encoding="utf-8"))
     return css, """(()=>{
-      let cur=null,curRef=null;const $=s=>document.querySelector(s);
+      let cur=null,curRef=null,detailEpoch=0,mailWorkspace=null,me="legacy@example.invalid";
+      const $=s=>document.querySelector(s),scopeKey=()=>curRef?.member||"legacy";
+      const cleanUid=n=>Number.isSafeInteger(Number(n))&&Number(n)>0?Number(n):0;
+      const memberAccount=id=>mailWorkspace&&id==="member-a"?{id}:null;
       """ + js + """
       window.readFixture=({html,folder,legacy})=>{
-       cur={uid:7,html,text:"plain fallback"};
+       cancelMailCidReader();detailEpoch++;
+        cur={uid:7,html,text:"plain fallback"};
        curRef={folder,uid:7,member:legacy?"":"member-a",validity:35};
-       renderMailBody(cur,undefined,curRef)
+        mailWorkspace=legacy?null:{csrf:"fixture"};
+       renderMailBody(cur,curRef)
       };
-      window.leaveFixture=()=>{cur=null};
+      window.leaveFixture=()=>{cancelMailCidReader();detailEpoch++;cur=null};
     })()"""
 
 
@@ -157,7 +159,7 @@ class BrowserTests(unittest.TestCase):
         cls.playwright = sync_playwright().start()
         cls.addClassCleanup(cls.playwright.stop)
         chromium = cls.playwright.chromium
-        cls.browser = chromium.launch(executable_path=chromium.executable_path,
+        cls.browser = chromium.launch(executable_path=os.getenv("MAIL_TEST_BROWSER", chromium.executable_path),
                                       args=["--disable-background-networking", "--no-first-run"])
         cls.addClassCleanup(cls.browser.close)
         cls.css, cls.js = renderer()
@@ -167,19 +169,22 @@ class BrowserTests(unittest.TestCase):
                                        is_mobile=width < 600, has_touch=width < 600, service_workers="block")
         self.addCleanup(ctx.close)
         index = "https://fixture.invalid/"
-        seen, denied, errors = [], [], []
+        seen, denied, errors, late = [], [], [], []
 
         def exchange(route):
             url = route.request.url
             if url == index:
                 return route.fulfill(content_type="text/html; charset=utf-8",
                                      body='<!doctype html><meta name="viewport" content="width=device-width">'
-                                          + self.css + '<div id="mbody"></div>')
+                                          + self.css + '<div id="workspace" class="reading"><div id="mbody"></div></div>')
             if url.startswith(index + "api/cid?"):
                 q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
                 seen.append(q)
-                if q["cid"] == ["retry"] and len(seen) == 2:
+                if q["cid"] == ["retry"] and sum(x["cid"]==["retry"] for x in seen)==1:
                     return route.fulfill(status=404, content_type="text/plain", body="missing")
+                if q["cid"] == ["later"]:
+                    late.append(route)
+                    return
                 return route.fulfill(content_type="image/gif", body=base64.b64decode(GIF))
             denied.append(url)
             return route.abort()
@@ -202,28 +207,45 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(page.locator(".mail-table-scroll").get_attribute("aria-label"), "邮件表格")
         self.assertEqual(page.locator(".mail-image-alt").inner_text(), "外部图")
         buttons = page.locator("button.mail-inline-image")
-        self.assertEqual(buttons.count(), 2)
-        self.assertEqual(page.locator("a button,img,.mbody script").count(), 0)
-        self.assertEqual(seen, [])
-        click(buttons.first)
-        page.locator('img[alt="标志"]').wait_for()
+        self.assertEqual(page.locator("a button,.mbody script").count(), 0)
         expected = {"uid": ["7"], "folder": [FOLDER], "cid": ["logo@example.invalid"]}
         if not legacy:
             expected.update(member=["member-a"], uid_validity=["35"])
-        self.assertEqual(seen, [expected])
-        click(buttons.first)
+        if legacy:
+            # The old unscoped session has no stable UIDVALIDITY authorization; leave manual loading.
+            self.assertEqual(buttons.count(), 2)
+            self.assertEqual(seen, [])
+            click(buttons.first)
+            page.locator('img[alt="标志"]').wait_for()
+            click(buttons.first)
+        else:
+            # Opening a scoped mail loads its two CID images without a click.
+            page.locator('img[alt="标志"]').wait_for()
         page.locator("button:has-text('重试')").wait_for()
-        self.assertEqual(len(seen), 2)
-        click(buttons.first)
+        self.assertCountEqual(seen, [expected, dict(expected, cid=["retry"])])
+        click(page.locator("button:has-text('重试')"))
         page.locator('img[alt="数据图"]').wait_for()
-        self.assertEqual(seen[1:], [dict(expected, cid=["retry"])] * 2)
+        self.assertEqual(seen[-1], dict(expected, cid=["retry"]))
         self.assertEqual(page.url, index)
         self.assertEqual(page.locator(".mail-inline-image").count(), 0)
-        display(sanitize('<img src="cid:later">'))
-        page.evaluate("leaveFixture()")
-        click(buttons.first)
-        page.wait_for_timeout(60)
         self.assertEqual(len(seen), 3)
+        display(sanitize('<img src="cid:later">'))
+        if not legacy:
+            page.wait_for_timeout(100)
+            self.assertEqual(len(late),1)
+            self.assertEqual(seen[-1],dict(expected,cid=["later"]))
+        page.evaluate("leaveFixture()")
+        if legacy:
+            click(buttons.first)
+        else:
+            try:
+                late[0].fulfill(content_type="image/gif",body=base64.b64decode(GIF))
+            except Exception:
+                # Fetch may already have been cancelled by the browser.
+                pass
+        page.wait_for_timeout(60)
+        self.assertEqual(page.locator("#mbody img").count(),0)
+        before_bad=len(seen)
         cid = "/api/cid?" + urllib.parse.urlencode({"folder": FOLDER, "uid": 7, "cid": "bad"})
         display("".join(f'<img src="{html.escape(cid + extra)}" alt="denied">' for extra in
                         ("&member=other", "&uid_validity=99", "&uid=8", "&folder=x", "&extra=1")))
@@ -231,7 +253,7 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(page.locator(".mail-image-alt").count(), 5)
         display(sanitize(f'<img src="data:image/gif;base64,{GIF}">'))
         page.locator(".mbody img").wait_for()
-        self.assertEqual(len(seen), 3)
+        self.assertEqual(len(seen), before_bad)
         self.assertEqual(denied, [])
         self.assertEqual(errors, [])
 
