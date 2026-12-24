@@ -4005,16 +4005,55 @@ function forward(){if(!cur||!curRef||allInbox||!fixedFolderKey(curRef.folder))re
  const originalAttachmentCount=(cur.attachments||[]).length;
  compose({subject:/^fwd:/i.test(s)?s:"Fwd: "+s,body:quote(cur),origin:curRef,originalAttachmentCount})}
 function editDraft(){if(!cur||!curRef||allInbox||curRef.folder!=="drafts")return;
- if(cur.attachments?.length||cur.html){toast("含附件或富文本的草稿请在原邮箱编辑，原稿已保留。");return}
+ if(cur.html){toast("富文本草稿请在原邮箱编辑，原稿已保留。");return}
  if(!cur.draft_ref||cur.member_id!==curRef.member||cur.uid_validity!==curRef.validity||
     cleanUid(cur.uid)!==curRef.uid||!cur.save_id){toast("未核实草稿版本或格式，请刷新或在原邮箱编辑。");return}
- compose({to:cur.toAddresses?.join(", ")||cur.to,cc:cur.ccAddresses?.join(", ")||cur.cc,bcc:cur.bcc||"",subject:cur.subject==="(无主题)"||cur.subject==="（无主题）"?"":cur.subject,body:originalQuoteText(cur),draftUid:curRef.uid,origin:curRef,inReplyTo:cur.inReplyTo||"",references:cur.inReplyTo?cur.references||[]:[]})}
+ const refs=parseDraftAttachmentRefs(cur.attachmentRefs??[]),files=cur.attachments;
+ if(!refs||!Array.isArray(files)||refs.length!==files.length||refs.some((a,i)=>!sameDraftAttachmentMeta(a,files[i]))){
+  toast("未核实原草稿的完整附件清单，请刷新或在原邮箱编辑，原稿已保留。");return
+ }
+ compose({to:cur.toAddresses?.join(", ")||cur.to,cc:cur.ccAddresses?.join(", ")||cur.cc,bcc:cur.bcc||"",subject:cur.subject==="(无主题)"||cur.subject==="（无主题）"?"":cur.subject,body:originalQuoteText(cur),draftUid:curRef.uid,origin:curRef,inReplyTo:cur.inReplyTo||"",references:cur.inReplyTo?cur.references||[]:[],attachmentRefs:refs})}
 
 /* ---------- compose ---------- */
 let composeReplyFields={}, composeOriginalAttachmentCount=0;
 let draftUid=null,composeSender="",composeOrigin=null,attach=[],composeOpener=null,composeRequest=0,attachReading=false,composeBusy=false;
 /* One editor, one authenticated sender, one provider APPEND at a time. */
 let draftSession=null;
+// Attachment refs belong only to the exact provider-side draft receipt. Never fetch retained
+// file bytes in the browser or reconstruct refs from a filename, UID, part index or URL.
+function parseDraftAttachmentRefs(raw){
+ if(!Array.isArray(raw))return null;
+ const tokens=new Set(),indices=new Set(),out=[];
+ for(const a of raw){
+  if(!a||typeof a.ref!=="string"||!(/^[0-9a-f]{64}$/).test(a.ref)||tokens.has(a.ref)||
+    !Number.isSafeInteger(a.idx)||a.idx<1||indices.has(a.idx)||typeof a.filename!=="string"||!a.filename||
+    typeof a.contentType!=="string"||!a.contentType||!Number.isSafeInteger(a.size)||a.size<0||
+    typeof a.sizeEstimated!=="boolean"||a.cid!=="")return null;
+  tokens.add(a.ref);indices.add(a.idx);
+  out.push({ref:a.ref,idx:a.idx,filename:a.filename,contentType:a.contentType,size:a.size,sizeEstimated:a.sizeEstimated,cid:a.cid})
+ }
+ return out
+}
+function sameDraftAttachmentMeta(a,b){
+ return !!b&&["idx","filename","contentType","size","sizeEstimated","cid"].every(k=>a[k]===b[k])
+}
+function mailStreamRequest(data,files,signal){
+ const metadata=new TextEncoder().encode(JSON.stringify({...data,files:files.map(f=>({filename:f.name,size:f.size}))}));
+ const prefix=new Uint8Array(4);new DataView(prefix.buffer).setUint32(0,metadata.length);
+ return {method:"POST",headers:{"Content-Type":"application/vnd.openaige.mail-stream"},body:new Blob([prefix,metadata,...files]),...(signal?{signal}:{})}
+}
+function draftFileIds(s,files){
+ return files.map(f=>{if(!s.fileIds.has(f))s.fileIds.set(f,++s.fileSeq);return s.fileIds.get(f)})
+}
+function draftStamp(s,fields=draftText(),refs=s.retained,files=attach){
+ return JSON.stringify({fields,retained:refs.map(a=>a.ref),uploads:draftFileIds(s,files)})
+}
+function draftHasContent(s,fields=draftText()){
+ return draftHasText(fields)||s.retained.length>0||attach.length>0
+}
+function draftAttachmentMode(s){
+ return !!(s&&s.csrf&&(s.attachmentAware||s.retained.length||attach.length))
+}
 function newSaveId(){
  const bytes=crypto.getRandomValues(new Uint8Array(16));
  return Array.from(bytes,n=>n.toString(16).padStart(2,"0")).join("")
@@ -4031,7 +4070,7 @@ function draftText(){
   references:f.references??draftSession.extra.references}
 }
 function draftHasText(f){return [f.to,f.cc,f.bcc,f.subject,f.body].some(v=>v.trim())}
-function draftDirty(s){return JSON.stringify(draftText())!==s.last}
+function draftDirty(s){return draftStamp(s)!==s.last}
 function draftProof(data){
  const s=draftSession;
  if(s&&draftUid)Object.assign(data,{uid_validity:s.validity,draft_ref:s.ref,save_id:s.id,revision:s.revision});
@@ -4040,17 +4079,18 @@ function draftProof(data){
 function draftRender(){
  const s=draftSession;if(!draftLive(s))return;
  const sender=$("#fromAccount"),note=$("#draftStatus"),warn=$("#draftWarning"),save=$("#saveDraftBtn");
- const dirty=draftDirty(s),empty=!draftHasText(draftText()),bound=draftBound(s);
+ const dirty=draftDirty(s),empty=!draftHasContent(s),bound=draftBound(s);
  if(sender)sender.disabled=composeBusy||!!s.owner||s.detached;
  if(save)save.disabled=composeBusy||attachReading||!bound||s.unknown||composeDeliveryUncertain||empty||s.ime;
  if(s.detached||s.unknown||s.hiddenBcc||!bound&&!!s.csrf||s.ime)$("#sendBtn").disabled=true;
- const state=s.detached?"登录已失效":s.unknown?"待核对":s.pending?"正在保存…":s.error?"未保存":
-  dirty?(!composeSender?"待选邮箱":empty?"空白未保存":"尚未保存"):s.revision?"文字已存入草稿箱":draftUid?"原草稿":"";
+ const state=s.detached?"登录已失效":s.unknown?"待核对":s.pending?(s.pendingAttachment?"正在保存附件…":"正在保存…"):s.error?"未保存":
+  dirty?(!composeSender?"待选邮箱":empty?"空白未保存":"尚未保存"):s.revision?"已存入草稿箱":draftUid?"原草稿":"";
  note.textContent=state;
  warn.textContent=[s.detached?"邮箱会话已变化，请复制文字后重新登录。":s.error||
   (!s.csrf?"仅登录并选定邮箱后可保存草稿。":!bound&&composeSender?"发件邮箱已变化，已停止保存。":""),
   s.hiddenBcc?"此草稿含密送，请在支持密送的版本中发送。":"",
-  attach.length?"附件仅在本页，不随文字存入草稿箱。":""].filter(Boolean).join(" ");
+  attach.length?(!s.csrf?"附件仅在本页，需登录并选定邮箱才能存入草稿箱。":s.unknown?"附件结果未确认，已保留本页所选文件。":"新增附件尚未确认保存。"):"",
+  dirty&&empty&&draftUid?"原草稿仍保留在邮箱。填写任意文字后可保存移除附件的修改；若不要原草稿，请回草稿箱删除。":""].filter(Boolean).join(" ");
  warn.hidden=!warn.textContent
 }
 function beginDraft(ov,p){
@@ -4059,8 +4099,9 @@ function beginDraft(ov,p){
   owner:composeOrigin?composeSender:"",id:original?.save_id||newSaveId(),revision:original?.revision||0,
   validity:original?.uid_validity,ref:original?.draft_ref,hiddenBcc:!!original?.bcc&&!$("#bcc"),
   extra:{bcc:p.bcc||original?.bcc||"",inReplyTo:p.inReplyTo||original?.inReplyTo||"",references:p.references||original?.references||[]},
-  error:"",unknown:false,pending:null,ime:false,detached:false,timer:0};
- s.last=JSON.stringify(draftText());
+  error:"",unknown:false,pending:null,ime:false,detached:false,timer:0,
+  retained:p.attachmentRefs||[],attachmentAware:!!p.attachmentRefs?.length,pendingAttachment:false,fileIds:new WeakMap(),fileSeq:0};
+ s.last=draftStamp(s);
  s.fields=Array.from(ov.querySelectorAll("#to,#cc,#bcc,#subj,#body"));
  for(const control of s.fields){
   control.addEventListener("compositionstart",()=>{s.ime=true;clearTimeout(s.timer);draftRender()});
@@ -4077,41 +4118,55 @@ function draftEdited(s){
 function scheduleDraft(s){
  clearTimeout(s.timer);
  if(!draftLive(s)||!draftBound(s)||composeBusy||composeDeliveryUncertain||s.ime||s.pending||s.error||
-    !draftDirty(s)||!draftHasText(draftText()))return;
+    !draftDirty(s)||!draftHasContent(s))return;
  s.timer=setTimeout(()=>{if(draftLive(s)&&!composeBusy&&!composeDeliveryUncertain&&!s.ime&&!s.error)persistDraft(s)},1600)
 }
 function persistDraft(s,manual=false){
  if(s.pending)return s.pending;
  if(!draftLive(s)||!draftBound(s)||s.unknown||s.ime||composeDeliveryUncertain)return Promise.resolve(false);
- const fields=draftText(),stamp=JSON.stringify(fields);
- if(!draftHasText(fields))return Promise.resolve(false);
+ const fields=draftText(),retained=s.retained.slice(),files=attach.slice(),stamp=draftStamp(s,fields,retained,files);
+ if(!draftHasContent(s,fields))return Promise.resolve(false);
  if(stamp===s.last&&(draftUid||!manual))return Promise.resolve(true);
  if(s.error&&!manual)return Promise.resolve(false);
  s.owner=composeSender;s.error="";s.invalid=false;
  const member=s.owner,rev=s.revision+1,old=draftUid;
  const request={...draftProof({draftUid:old}),...fields,member_id:member,save_id:s.id,revision:rev};
- const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),60000);
+ const streamed=draftAttachmentMode(s);
+ if(streamed){s.attachmentAware=true;request.retainedRefs=retained.map(a=>a.ref)}
+ // Provider staging, APPEND and readback verification can take longer than a plain draft.
+ // A lost/aborted response is UNKNOWN; never retry the same provider write automatically.
+ const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),streamed?900000:60000);
+ s.pendingAttachment=streamed;
  s.pending=(async()=>{
   try{
-   const r=await scopedMailApi("/api/draft",{method:"POST",body:JSON.stringify(request),signal:controller.signal},member);
+   const opt=streamed?mailStreamRequest(request,files,controller.signal):{method:"POST",body:JSON.stringify(request),signal:controller.signal};
+   const r=await scopedMailApi("/api/draft",opt,member);
    if(!draftLive(s))return false;
    if(!draftBound(s)||r?.ok!==true||r.member_id!==member||r.save_id!==s.id||r.revision!==rev||
      !cleanUid(r.uid)||r.uid!==cleanUid(r.uid)||!cleanUid(r.uid_validity)||r.uid_validity!==cleanUid(r.uid_validity)||
      (old&&(r.uid<=old||r.uid_validity!==s.validity))||typeof r.draft_ref!=="string"||!(/^[0-9a-f]{64}$/).test(r.draft_ref))
     throw new Error("unconfirmed");
-   draftUid=r.uid;s.validity=r.uid_validity;s.ref=r.draft_ref;s.revision=rev;s.last=stamp;
-   return true
+   const nextRefs=parseDraftAttachmentRefs(r.attachmentRefs??(!streamed?[]:null));
+   const expected=[...retained.map(a=>a.filename),...files.map(f=>f.name)];
+   if(!nextRefs||nextRefs.length!==expected.length||nextRefs.some((a,i)=>a.filename!==expected[i]||retained.some(oldPart=>oldPart.ref===a.ref))||
+     retained.some((a,i)=>nextRefs[i].contentType!==a.contentType)||files.some((file,i)=>attach[i]!==file))throw new Error("unconfirmed attachment list");
+   // Only a complete, matching provider receipt and attachment list can consume local Files.
+   // If a file chooser started just before an autosave, new Files arriving while it runs
+   // remain after the exact uploaded prefix; they become the next dirty revision.
+   draftUid=r.uid;s.validity=r.uid_validity;s.ref=r.draft_ref;s.revision=rev;s.retained=nextRefs;
+   attach.splice(0,files.length);s.last=draftStamp(s,fields,nextRefs,[]);
+   renderComposeAttachments();return true
   }catch(e){
    if(!draftLive(s))return false;
    const refused=["draft_invalid","draft_size","draft_rejected","draft_not_written","draft_unsupported"].includes(e.code);
    s.invalid=e.code==="draft_invalid"||e.code==="draft_size";
    s.unknown=!refused;
    s.error=refused||e.code==="draft_conflict"?e.message:"草稿结果未确认。请复制修改、核对草稿箱，勿重复提交。";
-   if(s.invalid&&stamp!==JSON.stringify(draftText())){s.invalid=false;s.error=""}
+   if(s.invalid&&stamp!==draftStamp(s)){s.invalid=false;s.error=""}
    return false
   }
  })().finally(()=>{
-  clearTimeout(deadline);s.pending=null;
+  clearTimeout(deadline);s.pending=null;s.pendingAttachment=false;
   if(draftLive(s)){updateComposeControls();scheduleDraft(s)}
  });
  updateComposeControls();return s.pending
@@ -4126,7 +4181,7 @@ function endDraft(){
  clearTimeout(s.timer);draftSession=null;draftUid=null;attach=[]
 }
 function draftRisk(s){
- return !!(s.pending||draftDirty(s)||attach.length||s.unknown||composeDeliveryUncertain||composeBusy)
+ return !!(s.pending||draftDirty(s)||s.unknown||composeDeliveryUncertain||composeBusy)
 }
 window.addEventListener("beforeunload",e=>{
  const s=draftSession;if(draftLive(s)&&draftRisk(s)){e.preventDefault();e.returnValue=true}
@@ -4164,17 +4219,16 @@ async function draftAction(action){
   }
   if(action==="save"){
    if(!await persistDraft(s,true)||!draftLive(s)||s.detached||draftDirty(s))return;
-   if(!attach.length){afterCompose(s.owner,"drafts");toast("草稿已保存")}
-   else toast("已保存文字，附件仍在本页");
+   afterCompose(s.owner,"drafts");toast("草稿已保存");
    return
   }
-  if(draftDirty(s)&&draftBound(s)&&!priorError&&!s.unknown&&!composeDeliveryUncertain&&draftHasText(draftText())){
+  if(draftDirty(s)&&draftBound(s)&&!priorError&&!s.unknown&&!composeDeliveryUncertain&&draftHasContent(s)){
    if(!await persistDraft(s)||!draftLive(s))return
   }
   const warnings=[composeDeliveryUncertain?"发信结果未确认，请勿重复发送。":"",
    s.unknown?"草稿结果未确认，请核对草稿箱。":"",
-   draftDirty(s)?"本页仍有未保存的文字，关闭将丢弃这些修改。":"",
-   attach.length?"附件未存到草稿箱，关闭将移除本页选中的附件。":""].filter(Boolean);
+   draftDirty(s)?"本页仍有未确认保存的文字或附件修改，关闭将丢弃本页修改。":"",
+   attach.length?"本页选中的附件尚未确认保存，关闭将释放这些本地文件。":""].filter(Boolean);
   if(warnings.length&&!window.confirm(warnings.join("\n")+"\n确定关闭？"))return;
   finishDraftClose(s)
  }finally{
@@ -4242,44 +4296,55 @@ function compose(p={}){
  };
  refreshComposeViewport();updateComposeControls();readLimit();
  $("#file").onchange=e=>{
-  if(!ov.isConnected||composeBusy||composeDeliveryUncertain){e.target.value="";return}
+  const s=draftSession;
+  if(!draftLive(s)||s.ov!==ov||composeBusy||composeDeliveryUncertain||s.unknown||s.detached){e.target.value="";return}
   const selectedFiles=Array.from(e.target.files||[]);e.target.value="";
   if(!selectedFiles.length)return;
-  attach.push(...selectedFiles);renderComposeAttachments();updateComposeControls()
+  attach.push(...selectedFiles);s.attachmentAware=true;renderComposeAttachments();draftEdited(s)
  };
- $("#clearAttachments").onclick=()=>{if(composeBusy||composeDeliveryUncertain)return;attach.length=0;renderComposeAttachments();updateComposeControls();$("#chooseAttachments")?.focus({preventScroll:true})};
+ $("#clearAttachments").onclick=()=>{
+  const s=draftSession;if(!draftLive(s)||composeAttachmentLocked(s))return;
+  s.retained=[];attach.length=0;renderComposeAttachments();draftEdited(s);$("#chooseAttachments")?.focus({preventScroll:true})
+ };
  renderComposeAttachments();
  ov.querySelector(".sheet")?.focus({preventScroll:true});
  if(!window.matchMedia("(max-width:899px)").matches)requestAnimationFrame(()=>{if(ov.isConnected)
   $(mailWorkspace&&!composeSender?"#fromAccount":p.to?"#body":"#to")?.focus({preventScroll:true})})
 }
+function composeAttachmentLocked(s=draftSession){
+ return composeBusy||composeDeliveryUncertain||!!(s?.pending||s?.unknown||s?.detached)
+}
 function renderComposeAttachments(){
- const list=$("#attlist"),items=$("#attItems"),summary=$("#attSummary");if(!list||!items||!summary)return;
- list.hidden=attach.length===0;
- summary.textContent=attach.length+" 个附件 · "+attachmentSize({size:attach.reduce((total,file)=>total+file.size,0)});
+ const list=$("#attlist"),items=$("#attItems"),summary=$("#attSummary"),s=draftSession;if(!list||!items||!summary||!s)return;
+ const entries=[...s.retained.map(a=>({kind:"retained",item:a,name:a.filename})),...attach.map(f=>({kind:"file",item:f,name:f.name}))];
+ list.hidden=entries.length===0;
+ summary.textContent=entries.length+" 个附件 · "+attachmentSize({size:entries.reduce((total,x)=>total+x.item.size,0),sizeEstimated:entries.some(x=>x.kind==="retained"&&x.item.sizeEstimated)});
  items.replaceChildren();
- attach.forEach((file,index)=>{
+ entries.forEach((entry,index)=>{
   const row=document.createElement("div");row.className="compose-attachment-row";row.setAttribute("role","listitem");
   const info=document.createElement("div");info.className="compose-attachment-info";
-  const name=document.createElement("span");name.className="compose-attachment-name";name.textContent=file.name;name.title=file.name;
-  const size=document.createElement("span");size.className="compose-attachment-size";size.textContent=attachmentSize(file);
-  const remove=document.createElement("button");remove.type="button";remove.className="compose-attachment-remove";remove.textContent="移除";remove.setAttribute("aria-label","移除附件 "+file.name);
+  const name=document.createElement("span");name.className="compose-attachment-name";name.textContent=entry.name;name.title=entry.name;
+  const size=document.createElement("span");size.className="compose-attachment-size";
+  size.textContent=[attachmentSize(entry.item),entry.kind==="retained"?"已保存":"待保存"].filter(Boolean).join(" · ");
+  const remove=document.createElement("button");remove.type="button";remove.className="compose-attachment-remove";remove.textContent="移除";remove.setAttribute("aria-label","移除附件 "+entry.name);
   remove.onclick=()=>{
-   if(composeBusy||composeDeliveryUncertain||attach[index]!==file)return;
-   attach.splice(index,1);renderComposeAttachments();updateComposeControls();
+   if(!draftLive(s)||composeAttachmentLocked(s))return;
+   const array=entry.kind==="retained"?s.retained:attach,at=array.indexOf(entry.item);
+   if(at<0)return;
+   array.splice(at,1);s.attachmentAware=true;renderComposeAttachments();draftEdited(s);
    const next=$("#attItems")?.querySelectorAll(".compose-attachment-remove");
-   (next?.[Math.min(index,attach.length-1)]||$("#chooseAttachments"))?.focus({preventScroll:true})
+   (next?.[Math.min(index,next.length-1)]||$("#chooseAttachments"))?.focus({preventScroll:true})
   };
   info.append(name,size);row.append(info,remove);items.append(row)
  })
 }
-function chooseAttachment(){if(!composeBusy&&!composeDeliveryUncertain)$("#file")?.click()}
+function chooseAttachment(){if(!composeAttachmentLocked())$("#file")?.click()}
 function canComposeFrom(){return !mailWorkspace||!!memberAccount(composeSender)}
 let composeDeliveryUncertain=false;
 function updateComposeControls(){
  const b=$("#sendBtn"),pick=$("#chooseAttachments"),save=$("#saveDraftBtn"),sel=$("#fromAccount"),blocked=!canComposeFrom();
  if(b)b.disabled=attachReading||composeBusy||blocked||composeDeliveryUncertain;
- const attachmentLocked=composeBusy||composeDeliveryUncertain;
+ const attachmentLocked=composeAttachmentLocked();
  if(pick)pick.disabled=attachmentLocked;
  const input=$("#file"),clear=$("#clearAttachments");if(input)input.disabled=attachmentLocked;if(clear)clear.disabled=attachmentLocked;
  for(const remove of document.querySelectorAll("#attItems .compose-attachment-remove"))remove.disabled=attachmentLocked;
@@ -4316,15 +4381,15 @@ async function sendComposedNow(){
  const d=formData(),b=$("#sendBtn"),sender=composeSender;
  if(!d.to&&!d.cc&&!d.bcc){$("#cerr").textContent="请填写收件人";$("#to").focus();return}
   if(composeOriginalAttachmentCount&&!window.confirm("原邮件附件不会自动随本次转发发送，请确认所需附件已经手动添加。继续发送？"))return
- const streaming=attach.length>0;
+ const s=draftSession,files=attach.slice();
+ if(mailWorkspace)d.member_id=sender;
+ if(s&&draftAttachmentMode(s)){d.retainedRefs=s.retained.map(a=>a.ref)}
  const uncertain=()=>{if(!ov.isConnected)return;composeDeliveryUncertain=true;composeBusy=false;updateComposeControls();b.textContent="结果未确认";$("#cerr").textContent="发送结果未确认，请先检查发件邮箱或向收件人核实，勿重复发送。可复制正文或关闭此邮件。"};
  composeBusy=true;updateComposeControls();b.textContent="发送中…";
  try{
   let result;
   // Use the same result-aware SMTP path whether or not attachments exist.
-  const metadata=new TextEncoder().encode(JSON.stringify({...d,files:attach.map(f=>({filename:f.name,size:f.size}))}));
-  const prefix=new Uint8Array(4);new DataView(prefix.buffer).setUint32(0,metadata.length);
-  result=await scopedMailApi("/api/send",{method:"POST",headers:{"Content-Type":"application/vnd.openaige.mail-stream"},body:new Blob([prefix,metadata,...attach])},sender);
+  result=await scopedMailApi("/api/send",mailStreamRequest(d,files),sender);
   if(result.delivery_unknown||result.ok!==true){uncertain();return}
   if(result.sent_copy==="not_saved"||result.draft_copy==="preserved_or_unconfirmed"){if(ov.isConnected){afterCompose(sender,"sent");toast("邮件已发送"+(result.sent_copy==="not_saved"?"，未确认保存已发副本":"")+(result.draft_copy==="preserved_or_unconfirmed"?"，原草稿未确认清理":""))};return}
   if(ov.isConnected){afterCompose(sender,"sent");toast("已发送")}

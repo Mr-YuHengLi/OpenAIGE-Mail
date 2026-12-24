@@ -1,3 +1,4 @@
-# Python 3.12+; the base service has no mandatory third-party packages.
-# Optional: cryptography (AESGCM) enables authenticated encrypted disk caching.
-# Without AESGCM new Webmail cache entries use bounded volatile memory only.
+# Python 3.12+
+## Authenticated encrypted cache + attachment-draft staging (required when attachment drafts enabled).
+cryptography>=41.0.7
+

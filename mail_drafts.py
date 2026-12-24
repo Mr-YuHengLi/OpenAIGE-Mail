@@ -1,6 +1,8 @@
 """Browser drafts only. No SMTP, credentials, plaintext spool, or implicit replay."""
 from contextlib import closing
 from email import policy
+from email.errors import NonASCIILocalPartDefect, UndecodableBytesDefect
+from email.message import EmailMessage
 import hmac
 import imaplib
 import json
@@ -76,17 +78,43 @@ def _thread(parent, refs):
     return items
 
 
+def _address_header_valid(msg,key):
+    """Safely recover RFC 6532 addresses from BytesHeaderParser surrogates."""
+    try:
+        h=msg[key]
+        if not h:return True
+        if not all(isinstance(x,(NonASCIILocalPartDefect,UndecodableBytesDefect)) for x in h.defects):
+            return False
+        if any(isinstance(x,UndecodableBytesDefect) for x in h.defects):
+            raw=[v for k,v in msg.raw_items() if k.lower()==key.lower()]
+            if len(raw)!=1:return False
+            # Strict decode: never 'repair' invalid provider bytes or silently
+            # replace characters. Reparse the parser's unfolded Unicode display.
+            raw[0].encode("utf-8","surrogateescape").decode("utf-8","strict")
+            if "\ufffd" in str(h):return False
+            check=EmailMessage(policy=policy.SMTPUTF8);check[key]=str(h);h=check[key]
+        return all(isinstance(x,NonASCIILocalPartDefect) for x in h.defects)
+    except (ValueError,UnicodeError,TypeError,IndexError,RecursionError):
+        return False
+
+
 def read(box, conn, folders, uid, part):
     """Only a verified, plain single-part Drafts message can be replaced."""
     try:
-        if part["html"] or part["attachments"] or "\ufffd" in part["text"]:
+        if part["html"] or "\ufffd" in part["text"]:
             return {}
         wire = _wire(folders)
         tree = mail_parts._fetch(conn, str(uid), box.guard)
-        if not tree or isinstance(tree[0], list):
+        if not tree:
             return {}
         body, files = mail_parts._plan(tree)
-        if not body or body.ctype != "text/plain" or files:
+        attached=[]
+        if isinstance(tree[0],list):
+            from mail_draft_attachments import simple_parts, descriptors
+            safe=simple_parts(tree)
+            if safe is None:return {}
+            attached=descriptors(box,wire,uid,safe)
+        elif files or not body or body.ctype != "text/plain":
             return {}
         # Batch2 requests these bounded fields with the main header FETCH.
         # If a different edition does not request them, never guess an omitted Bcc.
@@ -99,14 +127,18 @@ def read(box, conn, folders, uid, part):
         for src, keys in ((extra, ("Bcc", "References", "In-Reply-To")),
                           (headers, ("To", "Cc", "Subject", "From"))):
             for key in keys:
-                if len(src.get_all(key, [])) > 1 or (key in src and src[key].defects):
+                if len(src.get_all(key, [])) > 1:
                     return {}
+                if key in src:
+                    if key in ("To","Cc","Bcc","From"):
+                        if not _address_header_valid(src,key):return {}
+                    elif src[key].defects:return {}
         parent = str(extra.get("In-Reply-To", "")).strip()
         refs = _thread(parent, str(extra.get("References", "")).split())
         sid = _mac(box, "reopen", box.record, wire, box.validity, uid)[:32]
         return {**_receipt(box, wire, uid, sid, 0), "to": str(headers.get("To", "")),
                 "cc": str(headers.get("Cc", "")), "bcc": str(extra.get("Bcc", "")),
-                "inReplyTo": parent, "references": refs}
+                "inReplyTo": parent, "references": refs, "attachmentRefs": attached}
     except (ValueError, TypeError, UnicodeError, IndexError):
         return {}  # Readable but not safely round-trippable; keep original untouched.
 
@@ -121,15 +153,21 @@ def _message(box, data):
     msg = box.a.build_message(box.email, to, cc, subject, body, [])
     if bcc:
         msg["Bcc"] = bcc  # Draft-only MIME. Never pass this message to SMTP.
+    recipients=[]
     for key in ("To", "Cc", "Bcc"):
-        if key in msg and msg[key].defects:
+        if key in msg and not _address_header_valid(msg,key):
             raise ValueError("incomplete address")
+        if msg[key]:
+            for address in msg[key].addresses:
+                if not address.username or not address.domain:raise ValueError("invalid address")
+                if address.addr_spec not in recipients:recipients.append(address.addr_spec)
+    if len(recipients)>100:raise ValueError("recipient count")
     parent = data.get("inReplyTo", "")
     refs = _thread(parent, data.get("references", []))
     if parent:
         msg["In-Reply-To"] = parent
         msg["References"] = " ".join(refs)
-    payload = msg.as_bytes(policy=policy.SMTP)
+    payload = msg.as_bytes(policy=policy.SMTPUTF8 if not (box.email+"".join(recipients)).isascii() else policy.SMTP)
     head, sep, text = payload.partition(b"\r\n\r\n")
     if not sep or len(head) > mail_parts.MAX_HEADERS or len(text) > mail_parts.MAX_BODY:
         raise DraftError("draft_size", "文字草稿过大，未保存。请精简后手动保存。", 413)
@@ -185,7 +223,7 @@ def _appenduid(conn, result, validity, previous):
     return uid
 
 
-def save(box, data):
+def save(box, data, *, prepared=None):
     sid, rev, old = data.get("save_id"), data.get("revision"), data.get("draftUid")
     if (not isinstance(sid, str) or not re.fullmatch("[0-9a-f]{32}", sid) or
             not _number(rev) or data.get("member_id") != box.record[1]):
@@ -197,7 +235,7 @@ def save(box, data):
     elif rev != 1 or data.get("uid_validity") is not None or data.get("draft_ref") is not None:
         raise _conflict()
     try:
-        payload = _message(box, data)
+        payload = _message(box, data) if prepared is None else None
     except DraftError:
         raise
     except Exception:
@@ -219,14 +257,26 @@ def save(box, data):
         if old is not None:
             _verify(box, wire, data, rev - 1)
             _present(conn, old)
+            if prepared is None:
+                actual=mail_parts._fetch(conn,str(old),box.guard)
+                if not actual or isinstance(actual[0],list):
+                    raise DraftError("draft_unsupported","此草稿含附件，请使用支持附件的编辑器。")
             tags.append(_resource(box, wire, old))
+        plan=None
+        if prepared is not None:
+            plan=prepared(conn,wire,old)
         conn.response("APPENDUID")  # discard receipts belonging to earlier operations
         conn.check_validity()
         box.guard()
         _claim(box, tags)
         started = True
         try:
-            status, result = conn.append(name, r"(\Draft)", imaplib.Time2Internaldate(time.time()), payload)
+            if plan is None:
+                status, result = conn.append(name, r"(\Draft)", imaplib.Time2Internaldate(time.time()), payload)
+            else:
+                from imap_draft_stream import append_literal
+                size,chunks,expected=plan
+                status,result=append_literal(conn,name,size,chunks(),box.guard,time.monotonic()+300)
             if status == "NO":
                 _claim(box, tags, release=True)
                 raise DraftError("draft_rejected", "服务商未接受草稿，原稿保留。请检查容量后手动保存。", 422)
@@ -235,6 +285,18 @@ def save(box, data):
             uid = _appenduid(conn, result, box.validity, old)
             conn.check_validity()
             box.guard()
+            attached=[]
+            if plan is not None:
+                from mail_draft_attachments import simple_parts, descriptors, verify_new_parts
+                conn.select(name)
+                actual=mail_parts._fetch(conn,str(uid),box.guard)
+                if not actual:raise _unknown()
+                safe=simple_parts(actual)
+                if expected:
+                    if safe is None or not verify_new_parts(conn,uid,safe,expected,box.guard,time.monotonic()+300):raise _unknown()
+                    attached=descriptors(box,wire,uid,safe)
+                else:
+                    if safe is not None or isinstance(actual[0],list):raise _unknown()
             if old is not None:
                 # Re-select before targeted cleanup; never issue an unscoped EXPUNGE.
                 conn.select(name)
@@ -243,7 +305,7 @@ def save(box, data):
                 except DraftError:
                     raise _unknown() from None
                 box.a.scoped_delete_uids(conn, str(old))
-            return {"ok": True, **_receipt(box, wire, uid, sid, rev)}
+            return {"ok": True, **_receipt(box, wire, uid, sid, rev), "attachmentRefs":attached}
         except DraftError:
             raise
         except Exception:
@@ -272,6 +334,10 @@ def sent_target(box, data, *, remove=False):
         conn.select(box.a.qname(wire), readonly=not remove)
         _verify(box, wire, data, data.get("revision"))
         _present(conn, data["draftUid"])
+        if not remove and "retainedRefs" not in data:
+            actual=mail_parts._fetch(conn,str(data["draftUid"]),box.guard)
+            if not actual or isinstance(actual[0],list):
+                raise DraftError("draft_unsupported","此草稿含附件，请使用支持附件的编辑器。")
         tag = _resource(box, wire, data["draftUid"])
         lease = getattr(box.h, "_draft_submission", None)
         if remove:

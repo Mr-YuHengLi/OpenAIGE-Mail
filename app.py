@@ -1289,8 +1289,18 @@ class Handler(BaseHTTPRequestHandler):
                 if isinstance(box,workspace.ScopedMailbox):
                     box.expect("drafts",data.get("uid_validity"))
                     mail_drafts.sent_target(box,data)
-            with tempfile.TemporaryFile(mode="w+b") as out:
-                rec,size=stream.compose(self.rfile,out,email_addr,data,files,guard=guard)
+            from contextlib import ExitStack
+            with ExitStack() as stack:
+                attachment_draft="retainedRefs" in data
+                if attachment_draft:
+                    if not isinstance(box,workspace.ScopedMailbox):raise ValueError("unscoped attachment draft")
+                    import mail_draft_attachments as attached
+                    from imap_draft_stream import append_literal
+                    rec,size,chunks=attached.prepare_submission(box,data,files,self.rfile,stack)
+                    out=attached.mime_lines(chunks())
+                else:
+                    out=stack.enter_context(tempfile.TemporaryFile(mode="w+b"))
+                    rec,size=stream.compose(self.rfile,out,email_addr,data,files,guard=guard)
                 guard()
                 if draft_uid is not None and isinstance(box,workspace.ScopedMailbox):mail_drafts.sent_target(box,data)
                 # Connect only after the entire submission body was received.
@@ -1318,7 +1328,10 @@ class Handler(BaseHTTPRequestHandler):
                         guard()
                         imap_conn=providers.imap_login(box.provider,box.email,box.password,timeout=20)
                         folders=box._discover(imap_conn)
-                        if stream.append_sent(imap_conn,qname(folders["sent"]),out,size,guard):
+                        if attachment_draft:
+                            status,_=append_literal(imap_conn,qname(folders["sent"]),size,chunks(),guard,time.monotonic()+300,sent=True)
+                            if status=="OK":sent_copy="saved"
+                        elif stream.append_sent(imap_conn,qname(folders["sent"]),out,size,guard):
                             sent_copy="saved"
                     except Exception:
                         pass # SMTP succeeded: never retry submission or ambiguous APPEND.
@@ -1354,7 +1367,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(exc.status,{"code":exc.code,"error":str(exc)})
         except stream.ResourceBusy:
             self.send_json(503,{"error":"本机临时发送资源不足，请稍后再试","code":"stream_not_sent"})
-        except (ValueError,TypeError,KeyError):
+        except (ValueError,TypeError,KeyError,ImportError):
             self.send_json(400,{"error":"邮件格式或当前邮箱授权无效","code":"stream_not_sent"})
         finally:
             stream.SLOTS.release()
@@ -1367,6 +1380,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Content-Type","").split(";",1)[0].strip().lower()=="application/vnd.openaige.mail-stream":
             return self.api_send_stream(email_addr,box)
         data = self.read_json()
+        if "retainedRefs" in data:
+            return self.send_json(400, {"code":"stream_not_sent","error":"请使用支持附件草稿的编辑器发送。"})
         to = (data.get("to") or "").strip()
         if not any((to,(data.get("cc") or "").strip(),(data.get("bcc") or "").strip())):
             return self.send_json(400, {"error": "请填写收件人"})
@@ -1402,16 +1417,46 @@ class Handler(BaseHTTPRequestHandler):
         if not auth:
             return
         email_addr, box = auth
-        data = self.read_json()
         if not isinstance(box, workspace.ScopedMailbox):
-            return self.send_json(409, {"code":"draft_unsupported","error":"请重新登录并选择发件邮箱。"})
+            return self.send_json(409, {"code":"draft_unsupported", "error":"请重新登录并选择发件邮箱。"})
+        streamed=self.headers.get("Content-Type","").split(";",1)[0].strip().lower()=="application/vnd.openaige.mail-stream"
+        import attachment_stream as stream
+        if streamed:
+            import mail_draft_attachments as attached
+            self.close_connection=True
+            if not self.is_https:
+                return self.send_json(403,{"code":"draft_unsupported","error":"附件草稿需要 HTTPS 安全连接。"})
+            if not stream.SLOTS.acquire(False):
+                return self.send_json(503,{"code":"draft_not_written","error":"草稿服务暂忙，请稍后重试。"})
         try:
-            result=save_draft(box,data.get("to",""),data.get("cc",""),data.get("subject",""),data.get("body",""),data.get("draftUid"),request=data)
+            if streamed:
+                self.connection.settimeout(15)
+                if self.headers.get("Transfer-Encoding"):raise ValueError("unsupported transfer encoding")
+                length=int(self.headers.get("Content-Length","-1"))
+                data,files=stream.metadata(self.rfile,length,time.monotonic()+15)
+                box.guard()
+                result=attached.save_stream(box,data,files,self.rfile)
+            else:
+                data = self.read_json()
+                if "retainedRefs" in data:
+                    return self.send_json(400,{"code":"draft_unsupported","error":"附件草稿需要分段上传请求。"})
+                result = save_draft(box, data.get("to",""), data.get("cc",""), data.get("subject",""),
+                                    data.get("body",""), data.get("draftUid"), request=data)
         except mail_drafts.DraftError as exc:
-            return self.send_json(exc.status,{"code":exc.code,"error":str(exc)})
-        try:cache_del_prefix(f"{email_addr}|list|drafts|")
-        except Exception:pass
-        self.send_json(200,result)
+            return self.send_json(exc.status, {"code":exc.code, "error":str(exc)})
+        except ImportError:
+            if not streamed:raise
+            return self.send_json(409,{"code":"draft_unsupported","error":"服务器缺少附件草稿加密组件，附件尚未保存，请保留页面内容。" })
+        except (ValueError, OSError, stream.ResourceBusy):
+            if not streamed:raise
+            return self.send_json(409,{"code":"draft_not_written","error":"附件草稿未写入，请保留编辑内容后重试。"})
+        finally:
+            if streamed:stream.SLOTS.release()
+        try:
+            cache_del_prefix(f"{email_addr}|list|drafts|")
+        except Exception:
+            pass
+        self.send_json(200, result)
 
     def api_action(self):
         auth = self.require_auth()

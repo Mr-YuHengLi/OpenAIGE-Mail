@@ -360,7 +360,21 @@ class Wire(socketserver.StreamRequestHandler):
                 op=args[0];uid=int(args[1])
                 if op==b'FETCH':
                     if uid in state.messages:
-                        self.line(b'* 1 FETCH (UID '+args[1]+b' FLAGS (\\Draft))')
+                        if args[2:]==[b'(UID',b'FLAGS)']:
+                            self.line(b'* 1 FETCH (UID '+args[1]+b' FLAGS (\\Draft))')
+                        elif args[2:]==[b'(UID',b'BODYSTRUCTURE)']:
+                            # The attachment-aware editor verifies the previous draft's actual MIME
+                            # structure before any text-only replacement. Reflect our synthetic
+                            # stored literal rather than fabricating missing BODYSTRUCTURE.
+                            raw=state.messages[uid]
+                            message=email.parser.BytesParser(policy=email.policy.default).parsebytes(raw)
+                            assert not message.is_multipart() and message.get_content_type()=="text/plain"
+                            payload=raw.partition(b"\r\n\r\n")[2]
+                            charset=(message.get_content_charset() or "us-ascii").upper()
+                            cte=(message.get("Content-Transfer-Encoding") or "7bit").upper()
+                            shape=f'("TEXT" "PLAIN" ("CHARSET" "{charset}") NIL NIL "{cte}" {len(payload)} {payload.count(bytes([10]))})'.encode()
+                            self.line(b'* 1 FETCH (UID '+args[1]+b' BODYSTRUCTURE '+shape+b')')
+                        else:raise AssertionError("unexpected fixture FETCH")
                 elif op==b'STORE':
                     assert args[2:]==[b'+FLAGS',b'(\\Deleted)']
                     state.trace.append(('mark',uid))
