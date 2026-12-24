@@ -1313,6 +1313,14 @@ html,body{max-width:100%;overscroll-behavior:none}
 /* Unified account onboarding: light, calm, one form and one clear action. */
 .login-wrap{background:#f5f6f8;min-height:0;height:var(--oa-account-vh,100dvh);align-items:safe center;justify-content:center;overflow-y:auto;overscroll-behavior-y:contain}
 .source-login{width:min(100%,420px);max-width:100%;gap:12px;margin:0 auto}
+@media(max-width:899px){
+ .login-wrap.login-keyboard{position:fixed;top:var(--oa-login-top,0px);left:var(--oa-login-left,0px);right:auto;width:var(--oa-login-width,100%);align-items:flex-start;justify-content:center;
+   height:var(--oa-account-vh,100dvh);min-height:0;max-height:none;overflow-y:auto;scroll-padding-block:12px}
+ .login-keyboard .source-login{margin:0 auto;flex:none}
+ .login-keyboard .login.login-providers:not(.mail-add-form){padding-block:10px}
+ .login-keyboard .login-providers .brand{gap:5px;margin-bottom:15px}
+ .login-keyboard .login-providers .brand .mark{display:none}
+}
 .login.login-providers:not(.mail-add-form){width:100%;max-width:420px;padding:32px 30px 28px;border:1px solid var(--oa-line);border-radius:24px;box-shadow:0 20px 54px #2530440c;background:#fff}
 .login-providers .brand{gap:10px;margin:0 0 25px}
 .login-providers .brand .mark{width:60px;height:60px;border-radius:18px;background:var(--oa-tint);color:var(--oa-blue)}
@@ -2074,16 +2082,40 @@ function credentialFormMarkup(add=false){return `<form class="login login-provid
    <p class="err" role="alert" id="loginError"></p>
    <button class="btn-primary" id="loginBtn" type="submit" disabled>${add?"添加邮箱":"登录邮箱"}</button>
    <p class="hint">凭证仅用于连接所选邮箱服务商。</p></form>`}
+let loginFocusFrame=0;
 function refreshAccountViewport(){
- const v=window.visualViewport;if(v)document.documentElement.style.setProperty("--oa-account-vh",Math.round(v.height)+"px")
+ const v=window.visualViewport;
+ if(v)document.documentElement.style.setProperty("--oa-account-vh",Math.round(v.height)+"px");
+ const wrap=document.querySelector(".login-wrap"),focus=document.activeElement;
+ if(!wrap)return;
+ const typing=!!focus&&wrap.contains(focus)&&focus.matches("input,textarea,select");
+ const compact=!!v&&Math.abs(v.scale-1)<.05&&matchMedia("(max-width:899px)").matches&&typing&&
+   (v.height<540||window.innerHeight-v.height>100||v.offsetTop>1);
+ wrap.classList.toggle("login-keyboard",compact);
+ wrap.style.setProperty("--oa-login-top",compact?Math.round(Math.max(0,v.offsetTop))+"px":"0px");
+ wrap.style.setProperty("--oa-login-left",compact?Math.round(Math.max(0,v.offsetLeft))+"px":"0px");
+ wrap.style.setProperty("--oa-login-width",compact?Math.round(v.width)+"px":"100%");
+ if(loginFocusFrame)cancelAnimationFrame(loginFocusFrame);
+ if(!compact)return;
+ loginFocusFrame=requestAnimationFrame(()=>{
+  loginFocusFrame=0;
+  if(!wrap.isConnected||document.activeElement!==focus||!wrap.classList.contains("login-keyboard"))return;
+  const rect=focus.getBoundingClientRect(),visible=wrap.getBoundingClientRect();
+  const top=visible.top+12,bottom=visible.bottom-12;
+  const delta=rect.bottom>bottom?rect.bottom-bottom:rect.top<top?rect.top-top:0;
+  if(Math.abs(delta)>2)wrap.scrollTop+=delta
+ })
 }
 window.visualViewport?.addEventListener("resize",refreshAccountViewport,{passive:true});
 window.visualViewport?.addEventListener("scroll",refreshAccountViewport,{passive:true});
+document.addEventListener("focusin",e=>{if(e.target.closest?.(".login-wrap"))refreshAccountViewport()});
+document.addEventListener("focusout",e=>{if(e.target.closest?.(".login-wrap"))requestAnimationFrame(refreshAccountViewport)});
 function loginView(msg="",previousEmail=""){
  refreshAccountViewport();
  ++listEpoch;++detailEpoch;app.classList.remove("is-reading");document.querySelector(".scrim")?.remove();detachDraft();
  app.innerHTML=`<div class="login-wrap"><div class="source-login">${credentialFormMarkup()}<a class="source-link" href="https://github.com/Mr-YuHengLi/OpenAIGE-Mail" target="_blank" rel="noopener noreferrer">源代码 · AGPL-3.0</a></div></div>`;
  globalThis.OAMailBuild?.mount(app.querySelector(".source-login"));
+ refreshAccountViewport();
  bindMailCredentials($("#loginForm"),msg,previousEmail,"/api/login",d=>beginMailbox(d.email))
 }
 function bindMailCredentials(form,msg,previousEmail,endpoint,complete,onBusy=()=>{}){
@@ -2165,7 +2197,7 @@ function bindMailCredentials(form,msg,previousEmail,endpoint,complete,onBusy=()=
    // The native OAuth renderer replaces the legacy completion anchor above.
     // Its first-party authorization flow must keep the legacy login/start path.
     const directLogin=endpoint==="/api/login"&&location.pathname==="/"&&typeof completeNativeOAuthLogin!=="function";
-    const d=endpoint==="/api/login"?await api(endpoint,{method:"POST",mode:"same-origin",redirect:"error",...(directLogin?{headers:{"X-Webmail-Login":"workspace-v1"}}:{}),body:JSON.stringify(body)}):await workspaceMutation(endpoint,body);
+    const d=endpoint==="/api/login"?await api(endpoint,{method:"POST",mode:directLogin?"same-origin":"cors",redirect:"error",referrerPolicy:directLogin?"same-origin":"no-referrer",...(directLogin?{referrer:location.origin+"/",headers:{"X-Webmail-Login":"workspace-v1"}}:{}),body:JSON.stringify(body)}):await workspaceMutation(endpoint,body);
    if(!form.isConnected)return;
    if(endpoint==="/api/login"&&(typeof d.email!=="string"||!d.email))throw new Error("没有收到登录确认，请重试。");
    pw.value="";
@@ -2522,7 +2554,7 @@ async function upgradeMailbox(identity){
  try{
   let first;
   try{
-   const d=await api("/api/workspace/start",{method:"POST",mode:"same-origin",redirect:"error",signal:controller.signal,
+   const d=await api("/api/workspace/start",{method:"POST",mode:"same-origin",redirect:"error",referrerPolicy:"same-origin",referrer:location.origin+"/",signal:controller.signal,
      headers:{"X-Webmail-Upgrade":"single-v1","X-Webmail-CSRF":identity.upgrade_csrf},body:"{}"});
    first=checkedUpgrade(d,identity)
   }catch(e){
