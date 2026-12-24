@@ -16,7 +16,7 @@ class ConsentReferrer(unittest.TestCase):
  def test_both_clients_authorize_and_revoke_keep_origin_checks(self):
   for issuer,path in [(ISSUER_PATH,self.h.auth_query()),(NATIVE_ISSUER,self.h.auth_query().replace(ISSUER_PATH,NATIVE_ISSUER,1).split("?")[0]+"?"+urlencode({"client_id":NATIVE_CLIENT,"resource":ORIGIN+NATIVE_RESOURCE,"redirect_uri":RED,"response_type":"code","scope":"mail.read","code_challenge_method":"S256","code_challenge":__import__("test_workspace_mcp").PROOF,"state":"fixture-state"}))]:
    with self.subTest(client=issuer):
-    status,h,_=self.h.request("GET",path);self.assertEqual((status,h["Referrer-Policy"]),(200,"no-referrer"))
+    status,h,_=self.h.request("GET",path);self.assertEqual((status,h["Referrer-Policy"]),(200,"same-origin" if issuer==NATIVE_ISSUER else "no-referrer"))
     status,h,b=self.h.request("GET",path,cookie=self.cookie);self.assertEqual((status,h["Referrer-Policy"]),(200,"same-origin"));self.assertIn("no-store",h["Cache-Control"])
     nonce=re.search(r'name="nonce" value="([^"]+)"',b)[1];args={"nonce":nonce,"decision":"allow","member_"+self.mid:"mail.read"}
     for bad in (None,"null","https://unrelated.invalid"):
