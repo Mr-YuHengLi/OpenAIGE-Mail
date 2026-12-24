@@ -551,6 +551,7 @@ button.top-account:hover{background:var(--hover)}
 .folder-fetch{font-size:13px;color:var(--accent);padding:5px 13px;min-height:34px;border-radius:8px;text-align:left}
 .folder-fetch:hover{background:var(--hover)}
 .folder-readonly-note{margin:3px 0 14px;font-size:12.5px;color:var(--muted)}
+.mbody .mail-cid-slot{display:inline-block;vertical-align:middle;max-width:100%;overflow-wrap:anywhere}.mbody .mail-cid-slot img{max-width:100%;height:auto}
 .mbody .mail-inline-image{display:inline-flex;min-height:36px;margin:.2em 0;color:var(--accent);font-size:13px;white-space:normal}
 @media(max-width:899px){.folder-fetch,.mbody .mail-inline-image{min-height:44px}.mbody .mail-inline-image{max-width:100%;overflow-wrap:anywhere}}
 
@@ -1088,6 +1089,7 @@ body{color:var(--mail-ink);line-height:1.45}
 .reader-segments button:not([aria-pressed="true"]):not(:disabled):hover{background:#e2e7ef;color:var(--oa-ink)}
 .reader-segments button:disabled{cursor:wait;opacity:.7}
 .reader-translation-meta{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.reader-status-action{border:0;background:transparent;color:var(--oa-blue);font-size:13px;font-weight:650;padding:5px 8px;min-height:32px;border-radius:8px;margin-inline-start:5px;text-decoration:underline;text-underline-offset:2px}.reader-status-action:hover{background:var(--oa-tint)}
 .detailpane>#mailTranslateStatus{margin:0;padding:7px max(18px,env(safe-area-inset-right)) 7px max(18px,env(safe-area-inset-left));font-size:12px;line-height:1.4;text-align:center;color:var(--oa-meta);background:#f8f9fb;border-bottom:1px solid var(--oa-line);overflow-wrap:anywhere}
 .detailpane #phoneReadActions{flex:none;display:block;position:relative;margin:0;padding:8px max(24px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));border-top:1px solid var(--oa-line);background:#fff}
 .detailpane #phoneReadActions .actions{display:flex;justify-content:space-around;gap:4px;max-width:590px;margin:0 auto;align-items:stretch;flex-wrap:nowrap}
@@ -1310,6 +1312,303 @@ html,body{max-width:100%;overscroll-behavior:none}
 </style></head><body>
 <div id="app"></div>
 <script>
+/* Browser-owned static language pack. Never download automatically; never cache mail.
+ * Worker and static file path pinned; no third-party runtime/CDN or model registry.
+ */
+(function(global){
+"use strict";
+const ROOT="/assets/oa-translation-v1/", CACHE="oa-mail-translation-static-v1";
+const ASSETS=[
+ ["bergamot-translator-worker.wasm",5243384,"65cf5be754ea6d44db018a38e1f4a5c2fb2d7ef601d0e0067abde4e3d145386f"],
+ ["model.enzh.intgemm.alphas.bin.gz",30500315,"927de8ae55e97d9ebc29a051dfef37dd4310a1ee065b205f8e9cccfccb636a59"],
+ ["lex.50.50.enzh.s2t.bin.gz",3537095,"a6a86815587ea3920b9e61f19b6b69d8507944ed4a15d277639619ce0a709bc8"],
+ ["srcvocab.enzh.spm.gz",407784,"06a2e7c235ab702ab9018588048316e81546b5f24c02d293dab0b338549cfd01"],
+ ["trgvocab.enzh.spm.gz",425748,"6548dbda9f8636774f76a3d49b7a514f7d2084a0ced8883931aa07e736f6803b"]
+];
+const DOWNLOAD_BYTES=ASSETS.reduce((n,a)=>n+a[1],0)+82410;
+let busy=false;
+function cancel(signal){if(signal?.aborted)throw new DOMException("Canceled","AbortError")}
+function url(name){return ROOT+name}
+function supports(){
+ return global.isSecureContext!==false&&typeof global.Worker==="function"&&typeof global.WebAssembly==="object"&&
+  typeof global.DecompressionStream==="function"&&!!global.crypto?.subtle&&!!global.caches?.open&&
+  typeof global.ReadableStream==="function"
+}
+async function capability(source){
+ if(source!=="en"||!supports())return {state:"unavailable",source,engine:"wasm"};
+ try{
+  const c=await caches.open(CACHE);
+  for(const [name,size] of ASSETS){
+   const r=await c.match(url(name));if(!r||r.headers.get("Content-Length")!==String(size))
+    return {state:"downloadable",source,engine:"wasm",downloadBytes:DOWNLOAD_BYTES}
+  }
+  return {state:"available",source,engine:"wasm",downloadBytes:DOWNLOAD_BYTES}
+ }catch{return {state:"unavailable",source,engine:"wasm"}}
+}
+async function exactBytes(response,size,hash,signal){
+ if(!response?.ok||response.redirected||!response.body)throw new Error("asset unavailable");
+ const reader=response.body.getReader(),bytes=new Uint8Array(size);let p=0;
+ try{while(true){cancel(signal);const {done,value}=await reader.read();if(done)break;
+   if(p+value.length>size)throw new Error("asset length");
+   bytes.set(value,p);p+=value.length
+ }}finally{await reader.cancel().catch(()=>{})}
+ cancel(signal);
+ if(p!==size)throw new Error("asset length");
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+ cancel(signal);if(digest!==hash)throw new Error("asset integrity");return bytes
+}
+async function load(cache,asset,permitDownload,signal){
+ const [name,size,hash]=asset,key=url(name);
+ const saved=await cache.match(key);cancel(signal);
+ if(saved){try{return await exactBytes(saved,size,hash,signal)}
+  catch{cancel(signal);await cache.delete(key);if(!permitDownload)throw new DOMException("Install pack","NotAllowedError")}}
+ if(!permitDownload)throw new DOMException("Install pack","NotAllowedError");
+ const response=await fetch(key,{credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal});
+ const bytes=await exactBytes(response,size,hash,signal);
+ // Content is a verified upstream model binary, never user content.
+ await cache.put(key,new Response(bytes,{headers:{"Content-Type":"application/octet-stream","Content-Length":String(size)}}));
+ cancel(signal);return bytes
+}
+async function create({source,automatic=false,allowDownload=false,signal,onProgress}={}){
+ cancel(signal);
+ if(source!=="en"||!supports()||busy)throw new Error("device unavailable");
+ busy=true;let worker,dispose,seq=0,waiter=null,dead=false;
+ const stop=()=>{
+  if(dead)return;dead=true;busy=false;signal?.removeEventListener("abort",stop);
+  if(worker)worker.terminate();
+  if(waiter){const w=waiter;waiter=null;clearTimeout(w.timer);w.reject(new DOMException("Canceled","AbortError"))}
+ };
+ signal?.addEventListener("abort",stop,{once:true});dispose=stop;
+ try{
+  const permit=!!allowDownload&&!automatic;
+  const cache=await caches.open(CACHE),buffers=[];
+  let loaded=0;
+  for(const a of ASSETS){
+   cancel(signal);const data=await load(cache,a,permit,signal);buffers.push(data.buffer);loaded+=a[1];
+   onProgress?.({phase:permit?"download":"prepare",loaded:loaded/(DOWNLOAD_BYTES-82410)})
+  }
+  cancel(signal);
+  // Model allocation only after explicit install or all verified cached assets.
+  worker=new Worker(url("worker.js"),{name:"oa-mail-translate-v1"});
+  worker.onmessage=e=>{
+   if(!waiter||e.data?.id!==waiter.id)return;
+   const w=waiter;waiter=null;clearTimeout(w.timer);
+   if(e.data.ok===true)w.resolve(e.data);else w.reject(new Error("device translation unavailable"))
+  };
+  worker.onerror=()=>{
+   if(waiter){const w=waiter;waiter=null;clearTimeout(w.timer);w.reject(new Error("device translation unavailable"))}
+   stop()
+  };
+  function rpc(message,transfer=[],ms=30000){
+   cancel(signal);if(dead||waiter)throw new Error("device busy");
+   const id=++seq;
+   return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{if(waiter?.id===id){waiter=null;reject(new Error("device timeout"));stop()}},ms);
+    waiter={id,resolve,reject,timer};
+    try{worker.postMessage({id,...message},transfer)}catch{clearTimeout(timer);waiter=null;reject(new Error("device unavailable"));stop()}
+   })
+  }
+  await rpc({type:"init",buffers},buffers,60000);buffers.length=0;cancel(signal);
+  return Object.freeze({
+   inputQuota:240,
+   measureInputUsage:async text=>[...text].length,
+   async translate(text,{signal:currentSignal}={}){
+    cancel(signal);cancel(currentSignal);
+    const r=await rpc({type:"translate",text},[],30000);
+    cancel(signal);cancel(currentSignal);
+    if(typeof r.text!=="string"||!r.text.trim())throw new Error("empty translation");
+    return r.text
+   },
+   destroy:dispose
+  })
+ }catch(e){stop();throw e}
+}
+global.OAMailWasmTranslation=Object.freeze({capability,create,DOWNLOAD_BYTES})
+})(globalThis);
+
+/* Openaige: device-only mail translation. No network API or persisted message contents.
+ * Chrome Translator documentation: https://developer.chrome.com/docs/ai/translator-api
+ */
+(function(global){
+"use strict";
+const LANGS=new Set("ar bg bn cs da de el en es fi fr he hi hr hu id it ja kn ko lt mr nl no pl pt ro ru sk sl sv ta te th tr uk vi zh-Hant".split(" "));
+const AVAIL=new Set(["available","downloadable","downloading","unavailable"]);
+const TARGET="zh", BATCH=12000, CHUNK=450;
+const BLOCK=new Set("P DIV H1 H2 H3 H4 H5 H6 LI UL OL BR HR TR TD TH TABLE CAPTION PRE BLOCKQUOTE CENTER".split(" "));
+const SKIP=new Set("BUTTON IMG SCRIPT STYLE TEMPLATE SVG INPUT TEXTAREA SELECT".split(" "));
+const PROTECTED=/(?:https?:\/\/[^\s<>]+|mailto:[^\s<>]+|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\b(?=[A-Z0-9-]{5,24}\b)(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9-]+\b|\b\d{4,12}\b)/ig;
+function abortIf(signal){if(signal?.aborted)throw new DOMException("Canceled","AbortError")}
+function normalizedLang(raw){
+ if(typeof raw!=="string")return "";
+ const s=raw.toLowerCase();
+ if(s==="zh-hant"||s==="zh-tw"||s==="zh-hk")return "zh-Hant";
+ if(s==="zh"||s.startsWith("zh-"))return "zh";
+ const first=s.split("-")[0];return LANGS.has(first)?first:""
+}
+function sourceText(body){
+ if(!body)return "";
+ // Use the existing hardened original DOM, never re-parse or change sender HTML.
+ const out=[];
+ function visit(node){
+  if(node.nodeType===3){out.push(node.nodeValue||"");return}
+  if(node.nodeType!==1||SKIP.has(node.tagName)||node.hidden||
+      node.getAttribute?.("aria-hidden")==="true")return;
+  if(node.tagName==="BR"||node.tagName==="HR"){out.push("\n");return}
+  if(BLOCK.has(node.tagName))out.push(node.tagName==="TD"||node.tagName==="TH"?"\t":"\n");
+  for(const c of node.childNodes)visit(c);
+  if(BLOCK.has(node.tagName))out.push(node.tagName==="TD"||node.tagName==="TH"?"\t":"\n")
+ }
+ visit(body);return out.join("").trim()
+}
+function timezoneAuto(){return new Date().getTimezoneOffset()===-480}
+function heuristic(text){
+ const sample=String(text||"").slice(0,6000).replace(PROTECTED," ");
+ const n=r=>(sample.match(r)||[]).length;
+ if(n(/[\u3040-\u30ff]/g)>=2)return"ja";
+ if(n(/[\uac00-\ud7af]/g)>=2)return"ko";
+ if(n(/[\u0400-\u04ff]/g)>=5)return"ru";
+ if(n(/[\u0590-\u05ff]/g)>=5)return"he";
+ if(n(/[\u0600-\u06ff]/g)>=5)return"ar";
+ if(n(/[\u0e00-\u0e7f]/g)>=5)return"th";
+ if(n(/[\u3400-\u9fff]/g)>n(/[a-z]/gi)*0.8)return"zh";
+ const words=sample.toLowerCase().match(/[a-z]+/g)||[];
+ const common=new Set(words.filter(w=>/^(the|and|your|you|from|to|for|is|of|please|this|that|have|in|will|are|we|on|code|reset|password|sign|account|security|thank|hello|email|verification|order)$/.test(w)));
+ return common.size>=2?"en":""
+}
+async function detectSource(text,{signal}={}){
+ abortIf(signal);
+ // Already-available detector only: never fetch a detector model during auto-reading.
+ const D=global.LanguageDetector;
+ if(D?.availability&&D?.create){
+  let ld;
+  try{
+   if(await D.availability()==="available"){
+    abortIf(signal);ld=await D.create({signal});abortIf(signal);
+    const results=await ld.detect(String(text).slice(0,6000),{signal});abortIf(signal);
+    const v=results?.[0], lang=normalizedLang(v?.detectedLanguage);
+    if(lang&&Number(v?.confidence)>=0.65)return lang
+   }
+  }catch(e){abortIf(signal)}
+  finally{try{ld?.destroy()}catch{}}
+ }
+ return heuristic(text)
+}
+async function nativeCapability(source="en"){
+ const lang=normalizedLang(source);
+ if(lang==="zh")return {state:"not_needed",source:lang,engine:"native"};
+ const T=global.Translator;
+ if(!lang||!T?.availability||!T?.create||global.isSecureContext===false)
+  return {state:"unavailable",source:lang,engine:"native"};
+ try{
+  const s=await T.availability({sourceLanguage:lang,targetLanguage:TARGET});
+  return {state:AVAIL.has(s)?s:"unavailable",source:lang,engine:"native"};
+ }catch{return {state:"unavailable",source:lang,engine:"native"}}
+}
+async function capability(source="en"){
+ const native=await nativeCapability(source);
+ if(native.state==="available"||native.state==="not_needed")return native;
+ const wasm=global.OAMailWasmTranslation;
+ if(wasm&&source==="en"){
+  const pack=await wasm.capability(source);
+  // Installed language pack beats a new native download; otherwise use native if supported.
+  if(pack.state==="available"||native.state==="unavailable"&&pack.state==="downloadable")return pack;
+ }
+ return native
+}
+// A batch returns an exact continuation position, never silently reports truncated text as complete.
+function batchEnd(text,start,limit=BATCH){
+ const cp=[...text.slice(start,start+2*limit+2)], n=Math.min(cp.length,limit);
+ if(cp.length<=limit)return start+cp.join("").length;
+ let end=n;
+ for(let i=n-1;i>n-300;i--){if(/[\n.!?。！？\s]/u.test(cp[i])){end=i+1;break}}
+ let pos=start+cp.slice(0,end).join("").length;
+ // Keep complete protected code/address/URL tokens across the batch boundary.
+ PROTECTED.lastIndex=0;
+ for(const m of text.matchAll(PROTECTED)){
+  if(m.index>=pos)break;
+  if(m.index+m[0].length>pos){pos=m.index>start?m.index:m.index+m[0].length;break}
+ }
+ return pos
+}
+function split(text,limit=CHUNK){
+ const out=[];let p=0;
+ while(p<text.length){
+  // Limit by codepoints; prefer line/sentence/word boundary. Preserve separators exactly.
+  let cp=[...text.slice(p,p+2*limit+2)], n=Math.min(cp.length,limit), stop=n;
+  if(cp.length>limit){
+   for(let i=n-1;i>Math.floor(n*0.55);i--)if(/[。！？.!?\n\s]/u.test(cp[i])){stop=i+1;break}
+  }
+  const part=cp.slice(0,stop).join("");if(!part)break;
+  out.push(part);p+=part.length
+ }
+ return out
+}
+function pieces(text){
+ const out=[];let p=0;
+ function plain(s){for(const line of s.split(/(\r?\n+)/)){if(!line)continue;
+  if(/^\r?\n+$/.test(line))out.push({text:line,keep:true});
+  else for(const x of split(line)){out.push({text:x,keep:false})}
+ }}
+ PROTECTED.lastIndex=0;
+ for(const m of text.matchAll(PROTECTED)){
+  plain(text.slice(p,m.index));out.push({text:m[0],keep:true});p=m.index+m[0].length
+ }
+ plain(text.slice(p));return out
+}
+async function translate(text,{source="en",start=0,automatic=false,allowDownload=false,signal,onProgress}={}){
+ abortIf(signal);text=String(text||"");
+ if(!Number.isSafeInteger(start)||start<0||start>text.length)throw new RangeError("Invalid offset");
+ if(automatic&&!timezoneAuto())return {status:"manual_required",source:"",text:"",nextOffset:start,done:false};
+ const lang=normalizedLang(source);
+ if(lang==="zh")return {status:"not_needed",source:lang,text:"",nextOffset:text.length,done:true};
+ const cap=await capability(lang);abortIf(signal);
+ if(cap.state==="unavailable")return {status:"unavailable",source:lang,text:"",nextOffset:start,done:false};
+ if(cap.state!=="available"&&(automatic||!allowDownload))return {status:"download_required",source:lang,text:"",nextOffset:start,done:false};
+ let instance;
+ try{
+  instance=cap.engine==="wasm"?await global.OAMailWasmTranslation.create({source:lang,automatic,allowDownload,signal,onProgress}):await global.Translator.create({
+   sourceLanguage:lang,targetLanguage:TARGET,signal,
+   monitor(m){m.addEventListener("downloadprogress",e=>{if(!signal?.aborted)onProgress?.({phase:"download",loaded:Number(e.loaded)})})}
+  });
+  abortIf(signal);
+  const end=batchEnd(text,start), work=pieces(text.slice(start,end));
+  let output="",changed=0; 
+  async function convert(s,depth=0){
+   abortIf(signal);
+   if(!/[\p{L}]/u.test(s)||!s.trim())return s;
+   const match=s.match(/^(\s*)([\s\S]*?)(\s*)$/),mid=match[2];
+   if(!mid)return s;
+   // Already-Chinese segments remain untouched in mixed English/Chinese email.
+   if(lang==="en"&&heuristic(mid)==="zh")return s;
+   if(instance.measureInputUsage&&Number.isFinite(instance.inputQuota)){
+    const usage=await instance.measureInputUsage(mid,{signal});
+    abortIf(signal);
+    if(usage>instance.inputQuota){
+     if(depth>=6||[...mid].length<2)throw new Error("Input quota");
+     let out="";for(const p of split(mid,Math.max(1,Math.floor([...mid].length/2))))out+=await convert(p,depth+1);
+     return match[1]+out+match[3]
+    }
+   }
+   const result=await instance.translate(mid,{signal});abortIf(signal);
+   if(typeof result!=="string"||!result.trim())throw new Error("Empty translation");
+   if(result.trim()!==mid.trim())changed++;
+   return match[1]+result+match[3]
+  }
+  for(let i=0;i<work.length;i++){
+   abortIf(signal);const x=work[i];output+=x.keep?x.text:await convert(x.text);
+   onProgress?.({phase:"translation",completed:i+1,total:work.length})
+  }
+  abortIf(signal);
+  return {status:changed?"translated":"not_needed",source:lang,target:TARGET,engine:cap.engine,text:output,nextOffset:end,done:end===text.length}
+ }catch(e){
+  abortIf(signal);
+  return {status:e?.name==="NotAllowedError"?"download_required":"failed",source:lang,text:"",nextOffset:start,done:false}
+ }finally{try{instance?.destroy()}catch{}}
+}
+global.OAMailBrowserTranslation=Object.freeze({capability,detectSource,sourceText,timezoneAuto,translate})
+})(globalThis);
+
+
 const $=s=>document.querySelector(s), app=$("#app");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ICONS={
@@ -1834,7 +2133,7 @@ async function logout(){
 }
 
 /* ---------- shell ---------- */
-function shell(){closeMoreMail(false);cancelMailCidReader();++listEpoch;++detailEpoch;app.classList.remove("is-reading");document.querySelector(".scrim")?.remove();app.innerHTML=`<div class="shell ${allInbox?"mail-all":""}">
+function shell(){closeMoreMail(false);resetMailTranslation();cancelMailCidReader();++listEpoch;++detailEpoch;app.classList.remove("is-reading");document.querySelector(".scrim")?.remove();app.innerHTML=`<div class="shell ${allInbox?"mail-all":""}">
  <header class="topbar">
   <div class="topbrand">
    <button class="icon-btn menu-btn mailboxes-back" id="menuBtn" type="button" onclick="showPhoneMailboxes()" aria-controls="sidebar" aria-label="返回信箱">${ic("back")}信箱</button>
@@ -1885,7 +2184,6 @@ function shell(){closeMoreMail(false);cancelMailCidReader();++listEpoch;++detail
  </div>
  <button class="fab" type="button" onclick="compose()" aria-label="写信">${ic("compose")}</button>`;
  renderFolders();phoneShellState();updateToolbarIdentity();
- if(!allInbox)probeLocalMailTranslation(activeMember);
  const q=$("#q"),form=$("#searchBox");
  q.oninput=()=>form.classList.toggle("has",!!q.value);
  form.onsubmit=e=>{e.preventDefault();doSearch()};
@@ -2079,10 +2377,10 @@ function mailMoreGroups(){
  const choice=(label,icon,run,x={})=>({label,icon,run,...x});
  const session=[];
  if(workspaceAvailable)session.push(choice("管理邮箱","mail",openMailAccounts));
- const prefMember=activeMember;
- if(!allInbox&&localMailKey(prefMember)&&localPreferenceAvailable(prefMember)){
+ const prefMember=present?curRef.member:activeMember;
+ if((!allInbox||present)&&localMailKey(prefMember)&&localPreferenceAvailable(prefMember)){
   const inZone=mailDeviceUtc8();
-  const autoLabel=!inZone?"自动翻译仅限 UTC+8":mailAutoDisabled(prefMember)?"开启自动翻译（本地）":"关闭自动翻译（本地）";
+  const autoLabel=!inZone?"自动翻译仅限 UTC+8":mailAutoDisabled(prefMember)?"开启自动翻译（设备端）":"关闭自动翻译（设备端）";
   session.push(choice(autoLabel,"globe",()=>changeLocalAutoPreference(prefMember),{disabled:!inZone}))
  }
  // Authentication is initiated from the independent private plugin, not this normal mail menu.
@@ -2384,13 +2682,17 @@ function mailTableIsLayout(table){
  if(table.caption)return false;
  return Array.from(table.rows).every(row=>row.cells.length<=1&&Array.from(row.cells).every(cell=>cell.localName!=="th"))
 }
-const MAIL_CID_MAX_BYTES=5*1024*1024,MAIL_CID_AUTO_BUDGET=20*1024*1024,MAIL_CID_AUTO_COUNT=12,MAIL_CID_CONCURRENCY=2;
-const MAIL_CID_AUTO_PIXELS=8000000,MAIL_CID_TOTAL_PIXELS=16000000,MAIL_CID_AUTO_SIDE=8192;
+const MAIL_CID_MAX_BYTES=5*1024*1024,MAIL_CID_CONCURRENCY=2;
+const MAIL_CID_AUTO_PIXELS=8000000,MAIL_CID_WINDOW_PIXELS=16000000,MAIL_CID_AUTO_SIDE=8192,MAIL_CID_MAX_FRAMES=24;
 const MAIL_CID_RASTER=new Set(["image/png","image/jpeg","image/gif","image/webp","image/bmp","image/avif"]);
 let mailCidReader=null;
 function cancelMailCidReader(){
  const prior=mailCidReader;mailCidReader=null;
- if(prior){prior.queue.length=0;for(const controller of prior.controllers)controller.abort()}
+ if(prior){
+  prior.observer?.disconnect();prior.stopScan?.();prior.queue.length=0;
+  for(const controller of prior.controllers)controller.abort();
+  for(const job of prior.jobs.values())job.image.removeAttribute("src")
+ }
 }
 function mailCidReaderCurrent(reader){
  return mailCidReader===reader&&cur===reader.message&&curRef===reader.ref&&detailEpoch===reader.epoch&&scopeKey()===reader.scope&&
@@ -2422,12 +2724,26 @@ function cidRasterDimensions(bytes,type){
  if(type==="image/png"){
   if(len<45||be32(8)!==13||word(12,4)!=="IHDR")return null;
   const out=dim(be32(16),be32(20));if(!out)return null;
-  let at=8,sawData=false;
+  let at=8,sawData=false,frames=0,declared=0,seq=0,extraDefault=0;
   for(let count=0;count<4096&&at+12<=len;count++){
-   const size=be32(at),tag=word(at+4,4),end=at+12+size;
-   if(end>len||tag==="acTL"||tag==="fcTL"||tag==="fdAT"||(at!==8&&tag==="IHDR"))return null;
+   const size=be32(at),tag=word(at+4,4),end=at+12+size,start=at+8;
+   if(end>len||(at!==8&&tag==="IHDR"))return null;
+   if(tag==="acTL"){
+    if(size!==8||sawData||declared)return null;
+    declared=be32(start);if(!declared||declared>MAIL_CID_MAX_FRAMES)return null
+   }else if(tag==="fcTL"){
+    if(!declared||size!==26||be32(start)!==seq++||++frames>declared)return null;
+    if(frames===1&&sawData)extraDefault=1;
+    const w=be32(start+4),h=be32(start+8),x=be32(start+12),y=be32(start+16);
+    if(!w||!h||x+w>out.w||y+h>out.h||bytes[start+24]>2||bytes[start+25]>1)return null
+   }else if(tag==="fdAT"){
+    if(!declared||!frames||size<4||be32(start)!==seq++)return null
+   }
    if(tag==="IDAT")sawData=true;
-   if(tag==="IEND")return sawData&&size===0&&end===len?out:null;
+   if(tag==="IEND"){
+    if(!sawData||size!==0||end!==len||(declared&&frames!==declared))return null;
+    return {...out,frames:declared?declared+extraDefault:1}
+   }
    at=end
   }
   return null
@@ -2462,9 +2778,9 @@ function cidRasterDimensions(bytes,type){
   };
   while(at<len&&steps++<65536){
    const tag=bytes[at++];
-   if(tag===59)return frames===1&&at===len?out:null;
+   if(tag===59)return frames>=1&&at===len?{...out,frames}:null;
    if(tag===33){if(at>=len)return null;at++;if(!subblocks())return null;continue}
-   if(tag!==44||++frames!==1||at+9>len)return null;
+   if(tag!==44||++frames>MAIL_CID_MAX_FRAMES||at+9>len)return null;
    const left=le16(at),top=le16(at+2),w=le16(at+4),h=le16(at+6),flags=bytes[at+8];
    if(!w||!h||left+w>out.w||top+h>out.h)return null;
    at+=9;if(flags&128)at+=3*(1<<((flags&7)+1));
@@ -2475,22 +2791,49 @@ function cidRasterDimensions(bytes,type){
  }
  if(type==="image/webp"){
   if(len<20||le32(4)+8!==len)return null;
-  let at=12,canvas=null,frame=null;
+  const frameHeader=(tag,start,size)=>{
+   if(tag==="VP8 "){
+    if(size<10||(bytes[start]&1)!==0||bytes[start+3]!==157||bytes[start+4]!==1||bytes[start+5]!==42)return null;
+    return dim(le16(start+6)&16383,le16(start+8)&16383)
+   }
+   if(tag==="VP8L"){
+    if(size<5||bytes[start]!==47)return null;
+    const packed=le32(start+1);if(packed>>>29)return null;
+    return dim((packed&16383)+1,((packed>>>14)&16383)+1)
+   }
+   return null
+  };
+  const nested=(at,end)=>{
+   let frame=null,alpha=false;
+   for(let count=0;count<8&&at+8<=end;count++){
+    const tag=word(at,4),size=le32(at+4),start=at+8,next=start+size+(size%2);
+    if(next>end)return null;
+    if(tag==="ALPH"){if(alpha||frame||!size)return null;alpha=true}
+    else if(tag==="VP8 "||tag==="VP8L"){if(frame||alpha&&tag==="VP8L")return null;frame=frameHeader(tag,start,size);if(!frame)return null}
+    else return null;
+    at=next;if(at===end)return frame
+   }
+   return null
+  };
+  let at=12,canvas=null,frame=null,animated=false,animHeader=false,frames=0;
   for(let count=0;count<4096&&at+8<=len;count++){
    const tag=word(at,4),size=le32(at+4),start=at+8,end=start+size,next=end+(size%2);
-   if(next>len||tag==="ANIM"||tag==="ANMF")return null;
+   if(next>len)return null;
    if(tag==="VP8X"){
-    if(size!==10||canvas||(bytes[start]&2))return null;
-    canvas=dim(u24(start+4)+1,u24(start+7)+1);if(!canvas)return null
-   }else if(tag==="VP8 "){
-    if(frame||size<10||(bytes[start]&1)!==0||bytes[start+3]!==157||bytes[start+4]!==1||bytes[start+5]!==42)return null;
-    frame=dim(le16(start+6)&16383,le16(start+8)&16383);if(!frame)return null
-   }else if(tag==="VP8L"){
-    if(frame||size<5||bytes[start]!==47)return null;
-    const packed=le32(start+1);if(packed>>>29)return null;
-    frame=dim((packed&16383)+1,((packed>>>14)&16383)+1);if(!frame)return null
+    if(size!==10||canvas||at!==12)return null;
+    animated=!!(bytes[start]&2);canvas=dim(u24(start+4)+1,u24(start+7)+1);if(!canvas)return null
+   }else if(tag==="ANIM"){
+    if(!animated||animHeader||size!==6||frame)return null;animHeader=true
+   }else if(tag==="ANMF"){
+    if(!animated||!animHeader||!canvas||frame||size<16||++frames>MAIL_CID_MAX_FRAMES)return null;
+    const x=u24(start)*2,y=u24(start+3)*2,w=u24(start+6)+1,h=u24(start+9)+1;
+    if(x+w>canvas.w||y+h>canvas.h||(bytes[start+15]&252))return null;
+    const f=nested(start+16,end);if(!f||f.w!==w||f.h!==h)return null
+   }else if(tag==="VP8 "||tag==="VP8L"){
+    if(frame||animated)return null;frame=frameHeader(tag,start,size);if(!frame)return null
    }
-   at=next;if(at===len)return frame&&(!canvas||(canvas.w===frame.w&&canvas.h===frame.h))?frame:null
+   at=next;if(at===len)return animated?(animHeader&&frames?{...canvas,frames}:null):
+    frame&&(!canvas||(canvas.w===frame.w&&canvas.h===frame.h))?frame:null
   }
   return null
  }
@@ -2518,8 +2861,7 @@ async function fetchMailCidRaster(reader,job,controller){
  const add=chunk=>{
   if(!mailCidReaderCurrent(reader)||controller.signal.aborted)throw new Error("cid stale");
   size+=chunk.byteLength;
-  if(job.auto)reader.autoBytes+=chunk.byteLength;
-  if(size>MAIL_CID_MAX_BYTES||(job.auto&&reader.autoBytes>MAIL_CID_AUTO_BUDGET))throw new Error("cid limit");
+  if(size>MAIL_CID_MAX_BYTES)throw new Error("cid limit");
   chunks.push(chunk)
  };
  if(response.body?.getReader){
@@ -2537,11 +2879,15 @@ async function fetchMailCidRaster(reader,job,controller){
  // Copy at most the existing 5 MiB byte cap; never follow nested resources.
  const dimensions=cidRasterDimensions(new Uint8Array(await blob.arrayBuffer()),type);
  if(!mailCidReaderCurrent(reader)||controller.signal.aborted)throw new Error("cid stale");
- const pixels=dimensions?dimensions.w*dimensions.h:0;
+ const pixels=dimensions?dimensions.w*dimensions.h:0,footprint=dimensions?pixels*(dimensions.frames||1):0;
  if(dimensions&&(!Number.isSafeInteger(pixels)||pixels>32000000)){job.tooLarge=true;return null}
  if(job.auto){
-  if(!dimensions||dimensions.w>MAIL_CID_AUTO_SIDE||dimensions.h>MAIL_CID_AUTO_SIDE||pixels>MAIL_CID_AUTO_PIXELS||reader.autoPixels+pixels>MAIL_CID_TOTAL_PIXELS)return null;
-  reader.autoPixels+=pixels;job.reservedPixels=pixels
+  if(!dimensions||dimensions.w>MAIL_CID_AUTO_SIDE||dimensions.h>MAIL_CID_AUTO_SIDE||!Number.isSafeInteger(footprint)||footprint>MAIL_CID_AUTO_PIXELS){job.manualOnly=true;return null}
+  job.expectedPixels=footprint;
+  if(!job.near){job.deferReason="viewport";return null}
+  trimMailCidWindow(reader,footprint);
+  if(reader.residentPixels+reader.workingPixels+footprint>MAIL_CID_WINDOW_PIXELS){job.deferReason="window";return null}
+  reader.workingPixels+=footprint;job.reservedPixels=footprint;job.expectedImagePixels=pixels
  }
  return new Promise((resolve,reject)=>{
   const file=new FileReader();file.onload=()=>typeof file.result==="string"?resolve(file.result):reject(new Error("cid data"));file.onerror=()=>reject(new Error("cid data"));file.readAsDataURL(blob)
@@ -2551,19 +2897,82 @@ function mailCidButtonState(job,text,pending){
  job.pending=pending;job.button.disabled=pending;job.button.textContent=text;
  job.button.setAttribute("aria-label",text+(job.alt?"："+job.alt:""))
 }
+function trimMailCidWindow(reader,needed=0){
+ if(!mailCidReaderCurrent(reader))return;
+ const candidates=[...reader.jobs.values()].filter(job=>job.loaded&&!job.near&&!job.pending)
+  .sort((a,b)=>a.lastSeen-b.lastSeen);
+ for(const job of candidates){
+  if(reader.residentPixels+reader.workingPixels+needed<=MAIL_CID_WINDOW_PIXELS)break;
+  const rect=job.image.getBoundingClientRect();
+  // Preserve scroll geometry while removing the offscreen decoded image and its data URI.
+  if(rect.height>0)job.slot.style.minHeight=Math.ceil(rect.height)+"px";
+  if(rect.width>0)job.slot.style.width=Math.ceil(rect.width)+"px";
+  job.slot.replaceChildren(job.button);job.image.removeAttribute("src");
+  reader.residentPixels=Math.max(0,reader.residentPixels-job.residentPixels);
+  job.residentPixels=0;job.loaded=false;
+  mailCidButtonState(job,job.manualOnly?"点按显示内嵌图片":"内嵌图片",false)
+ }
+}
+function queueMailCidJob(reader,job,automatic){
+ if(!mailCidReaderCurrent(reader)||!job.slot.isConnected||job.loaded||job.pending||job.tooLarge)return;
+ if(automatic){
+  if(!job.near||!job.autoEligible||job.manualOnly||job.failed)return;
+  if(job.expectedPixels){
+   trimMailCidWindow(reader,job.expectedPixels);
+   if(reader.residentPixels+reader.workingPixels+job.expectedPixels>MAIL_CID_WINDOW_PIXELS){mailCidButtonState(job,"等待自动加载",false);return}
+  }
+ }
+ job.auto=automatic;job.deferReason="";job.failed=false;mailCidButtonState(job,"正在加载图片…",true);reader.queue.push(job)
+}
+function scheduleMailCidViewport(reader){
+ if(!mailCidReaderCurrent(reader))return;
+ trimMailCidWindow(reader);
+ for(const job of reader.jobs.values())if(job.near)queueMailCidJob(reader,job,true);
+ pumpMailCidImages(reader)
+}
+function startMailCidViewport(reader){
+ if(!mailCidReaderCurrent(reader))return;
+ const root=$("#detailScroll")||null;
+ if(typeof IntersectionObserver==="function"){
+  reader.observer=new IntersectionObserver(entries=>{
+   if(!mailCidReaderCurrent(reader))return;
+   for(const entry of entries){const job=reader.jobs.get(entry.target);if(job){job.near=entry.isIntersecting;if(job.near)job.lastSeen=Date.now()}}
+   scheduleMailCidViewport(reader)
+  },{root,rootMargin:"300px 0px",threshold:0});
+  for(const job of reader.jobs.values())reader.observer.observe(job.slot)
+ }else{
+  let frame=0;
+  const scan=()=>{
+   frame=0;if(!mailCidReaderCurrent(reader))return;
+   const bounds=root?.getBoundingClientRect()||{top:0,bottom:innerHeight};
+   for(const job of reader.jobs.values()){
+    const box=job.slot.getBoundingClientRect();job.near=box.bottom>=bounds.top-300&&box.top<=bounds.bottom+300;
+    if(job.near)job.lastSeen=Date.now()
+   }
+   scheduleMailCidViewport(reader)
+  };
+  const request=()=>{if(!frame)frame=requestAnimationFrame(scan)};
+  const target=root||window;target.addEventListener("scroll",request,{passive:true});window.addEventListener("resize",request,{passive:true});request();
+  reader.stopScan=()=>{if(frame)cancelAnimationFrame(frame);target.removeEventListener("scroll",request);window.removeEventListener("resize",request)}
+ }
+}
 function pumpMailCidImages(reader){
  if(!mailCidReaderCurrent(reader))return;
  while(reader.active<MAIL_CID_CONCURRENCY&&reader.queue.length){
-  const job=reader.queue.shift();if(!job.button.isConnected)continue;
-  if(job.auto&&reader.autoBytes>=MAIL_CID_AUTO_BUDGET){job.auto=false;mailCidButtonState(job,"显示内嵌图片",false);continue}
+  const job=reader.queue.shift();if(!job.slot.isConnected)continue;
+  if(job.auto&&!job.near){job.auto=false;mailCidButtonState(job,"内嵌图片",false);continue}
   const controller=new AbortController();reader.controllers.add(controller);reader.active++;
   const timer=setTimeout(()=>controller.abort(),20000);
   (async()=>{
    try{
     const data=await fetchMailCidRaster(reader,job,controller);
-    if(!mailCidReaderCurrent(reader)||!job.button.isConnected||controller.signal.aborted)return;
+    if(!mailCidReaderCurrent(reader)||!job.slot.isConnected)return;
+    if(controller.signal.aborted)throw new Error("cid aborted");
     if(data===null){
-     job.auto=false;mailCidButtonState(job,job.tooLarge?"图片尺寸过大，无法预览":"点按显示内嵌图片",false);if(job.tooLarge)job.button.disabled=true;return
+     job.auto=false;
+     if(job.tooLarge){mailCidButtonState(job,"图片尺寸过大，无法预览",false);job.button.disabled=true}
+     else mailCidButtonState(job,job.deferReason==="window"?"等待自动加载":job.deferReason==="viewport"?"内嵌图片":"点按显示内嵌图片",false);
+     return
     }
     await new Promise((resolve,reject)=>{
      const dispose=()=>{controller.signal.removeEventListener("abort",abort);job.image.onload=null;job.image.onerror=null};
@@ -2572,16 +2981,21 @@ function pumpMailCidImages(reader){
      if(controller.signal.aborted){abort();return}
      controller.signal.addEventListener("abort",abort,{once:true});job.image.src=data
     });
-    if(!mailCidReaderCurrent(reader)||!job.button.isConnected||controller.signal.aborted)return;
-    if(!job.image.naturalWidth||!job.image.naturalHeight||job.image.naturalWidth*job.image.naturalHeight>32000000)throw new Error("cid pixels");
-    if(job.auto&&job.image.naturalWidth*job.image.naturalHeight>job.reservedPixels)throw new Error("cid dimensions changed");
-    job.button.replaceWith(job.image)
+    if(!mailCidReaderCurrent(reader)||!job.slot.isConnected){job.image.removeAttribute("src");return}
+    if(controller.signal.aborted)throw new Error("cid aborted");
+    const pixels=job.image.naturalWidth*job.image.naturalHeight;
+    if(!job.image.naturalWidth||!job.image.naturalHeight||pixels>32000000)throw new Error("cid pixels");
+    if(job.auto&&pixels>job.expectedImagePixels)throw new Error("cid dimensions changed");
+    job.residentPixels=Math.max(pixels,job.reservedPixels||0);reader.residentPixels+=job.residentPixels;job.loaded=true;job.pending=false;job.lastSeen=Date.now();
+    job.slot.style.minHeight="";job.slot.style.width="";job.slot.replaceChildren(job.image)
    }catch{
-    if(mailCidReaderCurrent(reader)&&job.button.isConnected){
-     job.image.removeAttribute("src");job.auto=false;mailCidButtonState(job,"图片加载失败，重试",false)
+    if(mailCidReaderCurrent(reader)&&job.slot.isConnected){
+     job.image.removeAttribute("src");job.auto=false;job.failed=true;mailCidButtonState(job,"图片加载失败，重试",false)
     }
    }finally{
-    clearTimeout(timer);controller.abort();reader.controllers.delete(controller);reader.active--;pumpMailCidImages(reader)
+    clearTimeout(timer);controller.abort();reader.controllers.delete(controller);reader.active--;
+    if(job.reservedPixels){reader.workingPixels=Math.max(0,reader.workingPixels-job.reservedPixels);job.reservedPixels=0}
+    scheduleMailCidViewport(reader)
    }
   })()
  }
@@ -2598,22 +3012,18 @@ function appendMailBodyImage(to,src,alt,width,m,ref){
  if(/^data:image\//i.test(src)){image.src=src;to.append(image);return}
  if(!src.startsWith("/api/cid?"))return;
  const reader=mailCidReader;if(!reader||reader.message!==m||reader.ref!==ref)return;
- const button=document.createElement("button");
- button.type="button";button.className="act-btn mail-inline-image";
- if(alt)button.title=alt;
- const job={button,image,src,alt,pending:false,auto:false};
- mailCidButtonState(job,"显示内嵌图片",false);
+ const slot=document.createElement("span"),button=document.createElement("button");slot.className="mail-cid-slot";
+ button.type="button";button.className="act-btn mail-inline-image";if(alt)button.title=alt;
+ const job={slot,button,image,src,alt,pending:false,auto:false,loaded:false,near:false,manualOnly:false,failed:false,
+  autoEligible:!!(ref?.member&&cleanUid(ref.validity)),lastSeen:0,residentPixels:0,reservedPixels:0,expectedPixels:0};
+ reader.jobs.set(slot,job);
+ mailCidButtonState(job,job.autoEligible?"内嵌图片":"显示内嵌图片",false);
  button.addEventListener("click",event=>{
   event.preventDefault();event.stopPropagation();
-  if(job.pending||!button.isConnected||!mailCidReaderCurrent(reader))return;
-  job.auto=false;mailCidButtonState(job,"正在加载图片…",true);reader.queue.push(job);pumpMailCidImages(reader)
+  if(job.pending||!slot.isConnected||!mailCidReaderCurrent(reader))return;
+  queueMailCidJob(reader,job,false);pumpMailCidImages(reader)
  });
- // A valid workspace identity and UIDVALIDITY are mandatory for automatic loading.
- // Older legacy sessions preserve their existing explicit image action.
- if(ref?.member&&cleanUid(ref.validity)&&reader.autoCount<MAIL_CID_AUTO_COUNT){
-  reader.autoCount++;job.auto=true;mailCidButtonState(job,"正在加载图片…",true);reader.queue.push(job)
- }
- to.append(button)
+ slot.append(button);to.append(slot)
 }
 function copyMailBodyNodes(from,to,m,f,ref){
  for(const n of from.childNodes){
@@ -2663,7 +3073,7 @@ function copyMailBodyNodes(from,to,m,f,ref){
 function renderMailBody(m,ref=curRef){
  const mount=$("#mbody");if(!mount)return;
  cancelMailCidReader();
- const reader={message:m,ref,epoch:detailEpoch,scope:scopeKey(),session:ref?.member?mailWorkspace?.csrf:me,queue:[],controllers:new Set(),active:0,autoCount:0,autoBytes:0,autoPixels:0};
+ const reader={message:m,ref,epoch:detailEpoch,scope:scopeKey(),session:ref?.member?mailWorkspace?.csrf:me,queue:[],controllers:new Set(),active:0,jobs:new Map(),observer:null,stopScan:null,residentPixels:0,workingPixels:0};
  mailCidReader=reader;
  const body=document.createElement("div");body.className="mbody";
  if(!m.html){
@@ -2673,7 +3083,7 @@ function renderMailBody(m,ref=curRef){
   template.innerHTML=String(m.html);
   copyMailBodyNodes(template.content,body,m,ref?.folder||folder,ref)
  }
- mount.replaceChildren(body);pumpMailCidImages(reader)
+ mount.replaceChildren(body);startMailCidViewport(reader)
 }
 function attachmentSize(a){
  const n=a.size;if(typeof n!=="number"||!Number.isFinite(n)||n<0)return "";
@@ -2714,123 +3124,34 @@ function renderDetail(m,ref){
  renderMailBody(m,ref);layoutReaderActions();paintMailTranslation();$("#detailScroll").scrollTop=0;
  syncLocalReaderTranslation(m,ref)
 }
-let showingZh=false,mailTranslatedText="",mailTranslationStatus="",mailTranslationRetry=false,mailReaderChoice="auto";
+let showingZh=false,mailTranslatedText="",mailTranslationStatus="",mailReaderChoice="auto";
+let mailTranslationTextSource="",mailTranslationSource="",mailTranslationOffset=0,mailTranslationDone=false,mailTranslationHadChanges=false;
+let mailDownloadOffer=null,mailSourceOffer=false,mailAutoAttempted=false,mailReadCapability=null;
+const mailAutoPreferences=new Map();
+function browserTranslationEngine(){return globalThis.OAMailBrowserTranslation||null}
+function cancelBrowserTranslation(){
+ const pending=translationPending;translationPending=null;if(pending){clearTimeout(pending.timer);pending.controller.abort()}
+}
 function resetMailTranslation(){
- translationPending?.controller?.abort();
- showingZh=false;translationPending=null;mailTranslatedText="";mailTranslationStatus="";mailTranslationRetry=false;mailReaderChoice="auto";
- mailReadCapability=null;mailManualPathCheck=null;mailAutoAttempted=false;mailAutoHealthRetried=false;cancelLocalAutoHealthRecheck();mailTranslationEngine=""
-}
-function mailTranslationText(m){
- return typeof m?.text==="string"&&m.text.trim()?m.text:""
-}
-function mailTranslationAllowed(ref){
- return !!ref&&(fixedFolderKey(ref.folder)||customFolderKey(ref.folder))&&(!allInbox||!!(ref.member&&memberAccount(ref.member)&&opaqueMailTranslationRef(cur,ref)))
-}
-function readerTranslationMarkup(m,ref){
- if(!mailTranslationAllowed(ref)||(!mailTranslationText(m)&&!opaqueMailTranslationRef(m,ref)))return "";
- return `<div class="reader-segments" role="group" aria-label="切换阅读语言">
-  <button id="mailOriginalToggle" type="button" aria-pressed="true" aria-controls="mbody" onclick="chooseMailOriginal(false)">原文</button>
-  <button id="mailTranslateToggle" type="button" aria-pressed="false" aria-controls="mailCompanion" aria-describedby="mailTranslateMeta" onclick="requestMailTranslation()">中文</button>
- </div>
- <span class="reader-translation-meta" id="mailTranslateMeta"></span>`
-}
-function resetMailReaderScroll(){const sc=$("#detailScroll");if(sc)sc.scrollTop=0}
-function chooseMailOriginal(focus=false){
- if(!cur||!curRef)return;
- cancelLocalAutoHealthRecheck();mailReaderChoice="original";showingZh=false;paintMailTranslation();
- if(focus)$("#mbody")?.focus({preventScroll:true});
- resetMailReaderScroll()
-}
-function paintMailTranslation(){
- const action=$("#mailTranslateToggle"),original=$("#mailOriginalToggle"),meta=$("#mailTranslateMeta"),status=$("#mailTranslateStatus");
- const section=$("#mailCompanion"),companion=$("#mailCompanionText"),originalLabel=$("#readerOriginalLabel");
- if(!action||!original||!meta||!status||!section||!companion||!originalLabel)return;
- // The complete sanitized original DOM remains mounted and readable under the optional Chinese translation.
- if(mailTranslatedText&&companion.textContent!==mailTranslatedText)companion.textContent=mailTranslatedText;
- const translatedView=!!(showingZh&&mailTranslatedText);
- section.hidden=!translatedView;originalLabel.hidden=!translatedView;
- action.setAttribute("aria-pressed",String(translatedView));original.setAttribute("aria-pressed",String(!translatedView));
- action.disabled=!!translationPending||!!mailManualPathCheck;
- const cap=currentLocalReaderCapability();
- meta.textContent=translatedView?(mailTranslationEngine==="local"?"机器译文 · 本地":"机器译文 · 外部授权"):
-  mailTranslatedText?"可切换中文 · 保留原文":cap?.ready?"本地翻译 · 不外发":
-  opaqueMailTranslationRef(cur)?(cap?.reason==="unsupported"?"当前仅保留原文":cap?"本地翻译 · 可重试":"检查本地翻译"):"外部翻译 · 需确认";
- action.title=meta.textContent;
- const note=translationPending?(translationPending.engine==="local"?"正在本地翻译，原文仍可阅读。":"正在翻译，原文仍可阅读。"):mailManualPathCheck?"正在检查翻译服务…":mailTranslationStatus;
- status.hidden=!note;status.textContent=note
-}
-async function requestMailTranslation(){
- const ref=curRef,target=cur,text=mailTranslationText(target);
- if(!target||!mailTranslationAllowed(ref)||(!text&&!opaqueMailTranslationRef(target,ref))||translationPending||mailManualPathCheck)return;
- cancelLocalAutoHealthRecheck();mailReaderChoice="zh";
- if(mailTranslatedText){showingZh=true;paintMailTranslation();resetMailReaderScroll();return}
- if(opaqueMailTranslationRef(target,ref)){
-  const preparing={};mailManualPathCheck=preparing;paintMailTranslation();
-  const cap=await probeLocalMailTranslation(ref.member,{retryNegative:true});
-  if(mailManualPathCheck!==preparing||!sameTranslationRead(target,ref))return;
-  mailManualPathCheck=null;mailReadCapability=cap;paintMailTranslation();
-  if(cap?.ready){await runLocalReaderTranslation(target,ref,false);return}
-  mailTranslationStatus=localCapabilityMessage(cap);paintMailTranslation();return;
- }
- if(!confirm("翻译将把这封邮件的纯文本正文发送给外部翻译服务。确认继续？"))return;
- const data={folder:ref.folder,uid:ref.uid,text,confirmExternal:true};
- if(ref.validity)data.uid_validity=ref.validity;
- mailTranslationStatus="";mailTranslationRetry=false;
- const controller=new AbortController(),ticket={engine:"external",controller};translationPending=ticket;paintMailTranslation();
- const active=()=>translationPending===ticket&&cur===target&&curRef?.key===ref.key;
- try{
-  const d=await scopedMailApi("/api/translate",{method:"POST",redirect:"error",signal:controller.signal,body:JSON.stringify(data)},ref.member);
-  if(!active())return;
-  const translated=typeof d?.translated==="string"?d.translated:"";
-  if(translated.trim()&&translated.trim()!==text.trim()){
-   mailTranslatedText=translated;mailTranslationEngine="external";showingZh=mailReaderChoice!=="original";if(showingZh)resetMailReaderScroll()
-  }else{
-   const note=typeof d?.note==="string"?d.note.trim():"";
-   mailTranslationStatus=note.slice(0,200)||"未返回可用译文，原文已保留。";
-   mailTranslationRetry=note!=="原文已是中文"
-  }
- }catch(e){
-  if(active()){
-   const message=e?.status&&typeof e.message==="string"?e.message.trim().slice(0,160).replace(/[。.!?！？]+$/u,""):"";
-   mailTranslationStatus=(message||"翻译请求失败")+"。原文已保留。";
-   mailTranslationRetry=true
-  }
- }finally{
-  if(active()){translationPending=null;paintMailTranslation()}
- }
-}
-/* Local automatic translation only. This route never falls through to the external translator. */
-const MAIL_LOCAL_CAP="/api/translation/capability",MAIL_LOCAL_MESSAGE="/api/translation/message",MAIL_LOCAL_TARGET="zh-Hans";
-const mailLocalCapabilities=new Map(),mailAutoPreferences=new Map();
-let mailLocalEpoch=0,mailReadCapability=null,mailManualPathCheck=null,mailAutoAttempted=false,mailAutoHealthRetried=false,mailAutoHealthTimer=null,mailTranslationEngine="";
-function cancelLocalAutoHealthRecheck(){
- if(mailAutoHealthTimer!==null)clearTimeout(mailAutoHealthTimer);
- mailAutoHealthTimer=null
-}
-function localCapabilityMessage(cap){
- if(cap?.reason==="unsupported")return "当前邮箱暂不支持本地翻译，已保留原文。";
- if(cap?.reason==="unauthorized")return "当前邮箱授权不可用，请重新进入邮箱；已保留原文。";
- return "本地翻译暂不可用，请稍后重试；已保留原文。"
+ cancelBrowserTranslation();showingZh=false;mailTranslatedText="";mailTranslationStatus="";mailReaderChoice="auto";
+ mailTranslationTextSource="";mailTranslationSource="";mailTranslationOffset=0;mailTranslationDone=false;mailTranslationHadChanges=false;
+ mailDownloadOffer=null;mailSourceOffer=false;mailAutoAttempted=false;mailReadCapability=null
 }
 function mailDeviceUtc8(){return new Date().getTimezoneOffset()===-480}
 function localMailKey(member){
- if(mailWorkspace)return member&&memberAccount(member)?member:"";
- return me?"legacy":""
+ return mailWorkspace?member&&memberAccount(member)?member:"":me?"legacy":""
 }
-function localMailSession(){return mailWorkspace?.csrf||("legacy:"+mailLocalEpoch)}
 function clearLocalTranslationSession(){
- for(const e of mailLocalCapabilities.values())e.controller?.abort();
+ resetMailTranslation();
  for(const key of mailAutoPreferences.keys()){
-  if(key==="legacy")continue;
-  try{sessionStorage.removeItem("oa-mail-local-auto-off:"+key)}catch{}
+  if(key!=="legacy")try{sessionStorage.removeItem("oa-mail-local-auto-off:"+key)}catch{}
  }
- mailLocalCapabilities.clear();mailAutoPreferences.clear();++mailLocalEpoch
+ mailAutoPreferences.clear()
 }
 function mailAutoDisabled(member){
  const k=localMailKey(member);if(!k)return true;
  if(mailAutoPreferences.has(k))return mailAutoPreferences.get(k);
- let off=false;
- if(k!=="legacy")try{off=sessionStorage.getItem("oa-mail-local-auto-off:"+k)==="1"}catch{}
+ let off=false;if(k!=="legacy")try{off=sessionStorage.getItem("oa-mail-local-auto-off:"+k)==="1"}catch{}
  mailAutoPreferences.set(k,off);return off
 }
 function setMailAutoDisabled(member,off){
@@ -2841,140 +3162,170 @@ function setMailAutoDisabled(member,off){
   else sessionStorage.removeItem("oa-mail-local-auto-off:"+k)
  }catch{}
 }
-function cachedLocalCapability(member){
- const e=mailLocalCapabilities.get(localMailKey(member));
- return e?.session===localMailSession()&&e.expires>Date.now()?e.cap:null
+function localPreferenceAvailable(member){return !!(localMailKey(member)&&browserTranslationEngine())}
+function changeLocalAutoPreference(member){
+ if(!mailDeviceUtc8()||!localPreferenceAvailable(member))return;
+ const off=!mailAutoDisabled(member);setMailAutoDisabled(member,off);
+ if(off&&translationPending?.automatic&&curRef?.member===member){cancelBrowserTranslation();mailTranslationStatus=""}
+ paintMailTranslation();
+ if(!off&&cur&&curRef?.member===member&&mailReaderChoice==="auto"&&!mailAutoAttempted)syncLocalReaderTranslation(cur,curRef)
 }
-function localPreferenceAvailable(member){
- const e=mailLocalCapabilities.get(localMailKey(member));
- return e?.session===localMailSession()&&e.cap?.ready===true
+function mailTranslationAllowed(ref){
+ return !!ref&&(fixedFolderKey(ref.folder)||customFolderKey(ref.folder))&&
+  (mailWorkspace?!!(ref.member&&memberAccount(ref.member)&&cleanUid(ref.validity)):!allInbox&&!!me)
 }
-function probeLocalMailTranslation(member,{retryNegative=false}={}){
- const k=localMailKey(member),session=localMailSession();
- if(!k)return Promise.resolve(null);
- const known=mailLocalCapabilities.get(k);
- if(known?.session===session){
-  if(known.promise)return known.promise;
-  if(known.expires>Date.now()&&(!retryNegative||known.cap?.ready===true))return Promise.resolve(known.cap)
+function readerTranslationMarkup(m,ref){
+ if(!mailTranslationAllowed(ref)||!(String(m?.text||"").trim()||String(m?.html||"").trim()))return "";
+ return `<div class="reader-segments" role="group" aria-label="切换阅读语言">
+   <button id="mailOriginalToggle" type="button" aria-pressed="true" aria-controls="mbody" onclick="chooseMailOriginal(false)">原文</button>
+   <button id="mailTranslateToggle" type="button" aria-pressed="false" aria-controls="mailCompanion" aria-describedby="mailTranslateMeta" onclick="requestMailTranslation()">中文</button>
+  </div>
+  <span class="reader-translation-meta" id="mailTranslateMeta"></span>`
+}
+function resetMailReaderScroll(){const sc=$("#detailScroll");if(sc)sc.scrollTop=0}
+function chooseMailOriginal(focus=false){
+ if(!cur||!curRef)return;
+ cancelBrowserTranslation();mailReaderChoice="original";showingZh=false;mailTranslationStatus="";paintMailTranslation();
+ if(focus)$("#mbody")?.focus({preventScroll:true});resetMailReaderScroll()
+}
+function browserMailReadCurrent(m,ref,epoch,scope,session){
+ return cur===m&&curRef===ref&&detailEpoch===epoch&&scopeKey()===scope&&
+  (mailWorkspace?.csrf||me)===session&&mailTranslationAllowed(ref)&&!!$("#workspace")?.classList.contains("reading")
+}
+function localDownloadText(cap){
+ const bytes=Number(cap?.downloadBytes);
+ const size=Number.isFinite(bytes)&&bytes>0?"（约 "+Math.ceil(bytes/1048576)+" MB）":"";
+ return "首次翻译需要下载设备语言包"+size+"，不上传邮件正文。"
+}
+function paintMailTranslation(){
+ const action=$("#mailTranslateToggle"),original=$("#mailOriginalToggle"),meta=$("#mailTranslateMeta"),status=$("#mailTranslateStatus");
+ const section=$("#mailCompanion"),companion=$("#mailCompanionText"),originalLabel=$("#readerOriginalLabel"),title=$("#mailCompanionTitle");
+ if(!action||!original||!meta||!status||!section||!companion||!originalLabel)return;
+ if(companion.textContent!==mailTranslatedText)companion.textContent=mailTranslatedText;
+ const translatedView=!!(showingZh&&mailTranslatedText);
+ section.hidden=!translatedView;originalLabel.hidden=!translatedView;
+ if(title)title.textContent=mailTranslationDone?"中文译文":"中文译文（部分）";
+ action.setAttribute("aria-pressed",String(translatedView));original.setAttribute("aria-pressed",String(!translatedView));
+ action.disabled=!!translationPending;
+ meta.textContent=translatedView?(mailTranslationDone?"设备端机器译文":"设备端分段译文 · 未完成"):
+  mailTranslatedText?"可切换设备端译文 · 保留原文":"设备端翻译 · 不上传邮件正文";
+ action.title=meta.textContent;
+ let note="",label="",run=null;
+ if(translationPending){
+  const phase=translationPending.phase;
+  note=phase==="download"?"正在下载设备语言包，原文仍可阅读。":phase==="prepare"?"正在准备设备端语言包，原文仍可阅读。":
+   phase==="translation"?"正在设备端翻译，原文仍可阅读。":"正在检查设备翻译能力…"
+ }else if(mailReaderChoice!=="original"){
+  if(mailDownloadOffer){note=localDownloadText(mailDownloadOffer.cap);label="下载并翻译";run=()=>requestMailTranslation({download:true})}
+  else if(mailSourceOffer){note="未识别原文语言。如确为英语，可选择按英文翻译。";label="按英文翻译";run=()=>requestMailTranslation({english:true})}
+  else if(mailTranslationOffset>0&&mailTranslationOffset<mailTranslationTextSource.length&&!mailTranslationDone){
+   note=mailTranslationStatus||"已翻译部分内容，完整原文仍在下方。";label="继续翻译";run=()=>requestMailTranslation({continuation:true})
+  }else note=mailTranslationStatus
  }
- const controller=new AbortController(),entry={session,controller,cap:null,expires:0,promise:null};
- mailLocalCapabilities.set(k,entry);
- const timeout=setTimeout(()=>controller.abort(),2400);
- entry.promise=scopedMailApi(MAIL_LOCAL_CAP,{method:"GET",redirect:"error",signal:controller.signal},member).then(d=>{
-  const read=d?.mode==="local"&&d.target===MAIL_LOCAL_TARGET&&d.ready===true;
-  const reason=read?"":d?.mode==="local"&&d.target===MAIL_LOCAL_TARGET?"busy":d?.mode==="off"&&d.target===MAIL_LOCAL_TARGET?"unavailable":d&&typeof d.mode==="string"?"unsupported":"unavailable";
-  return {ready:read,target:read?d.target:"",reason}
- }).catch(e=>({ready:false,target:"",reason:[401,403].includes(e?.status)?"unauthorized":"unavailable"})).then(cap=>{
-  if(mailLocalCapabilities.get(k)!==entry||localMailSession()!==session||localMailKey(member)!==k)return null;
-  entry.cap=cap;entry.expires=Date.now()+(cap.ready?45000:3000);return cap
- }).finally(()=>{clearTimeout(timeout);entry.promise=null;entry.controller=null});
- return entry.promise
+ status.textContent=note;
+ if(label&&run){
+  const button=document.createElement("button");button.type="button";button.className="reader-status-action";button.textContent=label;
+  button.addEventListener("click",run);status.append(button)
+ }
+ status.hidden=!note&&!label
 }
-function opaqueMailTranslationRef(m,ref=curRef){
- const token=m?.translation_ref;
- return cleanUid(ref?.uid)&&cleanUid(ref?.validity)&&typeof token==="string"&&/^[A-Za-z0-9_-]{43}$/.test(token)?token:""
-}
-const MA_EN_WORDS=new Set("the and you your for that with have this will from please are what how can has our let not was were would should there their when where about below into after before over then thank regarding review attached today tomorrow".split(" "));
-function enoughMailEnglish(value){
- const sample=value.slice(0,5000).replace(/https?:\/\/[^\s]+/g," ").replace(/\S+@\S+/g," ")
-  .split(/\r?\n/).filter(l=>!/^\s*[>|]/.test(l)).join("\n");
- const literal=(sample.match(/[a-z]/gi)||[]).length;
- const international=(sample.match(/[㐀-鿿぀-ヿ가-힯Ѐ-ԯ֐-ۿऀ-ॿ]/g)||[]).length;
- const words=sample.toLowerCase().match(/\b[a-z]{2,}(?:'[a-z]+)?\b/g)||[];
- const common=new Set(words.filter(w=>MA_EN_WORDS.has(w)));
- return literal>=34&&words.length>=7&&common.size>=3&&international<=Math.max(1,Math.floor(literal/16))
-}
-function sameTranslationRead(m,ref){
- return cur===m&&curRef?.key===ref.key&&mailTranslationAllowed(ref)&&!!$("#workspace")?.classList.contains("reading")
-}
-function currentLocalReaderCapability(){
- return curRef&&opaqueMailTranslationRef(cur,curRef)&&(cachedLocalCapability(curRef.member)||mailReadCapability)
+function browserReadText(){
+ if(mailTranslationTextSource)return mailTranslationTextSource;
+ const helper=browserTranslationEngine(),body=$("#mbody .mbody");
+ if(!helper||!body)return "";
+ const text=helper.sourceText(body);
+ if(typeof text==="string")mailTranslationTextSource=text;
+ return mailTranslationTextSource
 }
 function syncLocalReaderTranslation(m,ref){
- if(!mailTranslationAllowed(ref)||!opaqueMailTranslationRef(m,ref))return;
- probeLocalMailTranslation(ref.member).then(cap=>{
-  if(!sameTranslationRead(m,ref))return;
-  mailReadCapability=cap;paintMailTranslation();
-  if(cap?.ready)offerLocalAutomaticTranslation(m,ref,cap);
-  else scheduleLocalAutoHealthRecheck(m,ref,cap)
- })
+ if(mailReaderChoice!=="auto"||mailAutoAttempted||!mailDeviceUtc8()||mailAutoDisabled(ref.member)||!mailTranslationAllowed(ref))return;
+ mailAutoAttempted=true;runBrowserMailTranslation(m,ref,{automatic:true})
 }
-function localAutoHealthEligible(m,ref){
- return mailReaderChoice==="auto"&&mailDeviceUtc8()&&!mailAutoDisabled(ref.member)&&!mailAutoAttempted&&
-  !mailManualPathCheck&&!translationPending&&!mailTranslatedText&&sameTranslationRead(m,ref)&&!!opaqueMailTranslationRef(m,ref)
-}
-function scheduleLocalAutoHealthRecheck(m,ref,cap){
- // One extra lightweight capability GET per open message, never a repeated automatic inference POST.
- if(mailAutoHealthRetried||!["busy","unavailable"].includes(cap?.reason)||!localAutoHealthEligible(m,ref))return;
- mailAutoHealthRetried=true;
- mailAutoHealthTimer=setTimeout(async()=>{
-  mailAutoHealthTimer=null;
-  if(!localAutoHealthEligible(m,ref))return;
-  const checked=await probeLocalMailTranslation(ref.member,{retryNegative:true});
-  if(!localAutoHealthEligible(m,ref))return;
-  mailReadCapability=checked;paintMailTranslation();
-  if(checked?.ready)offerLocalAutomaticTranslation(m,ref,checked);
-  else {mailTranslationStatus=localCapabilityMessage(checked);paintMailTranslation()}
- },3000)
-}
-function offerLocalAutomaticTranslation(m,ref,cap){
- if(!cap?.ready||!mailDeviceUtc8()||mailAutoDisabled(ref.member)||mailAutoAttempted||mailManualPathCheck||
-   translationPending||mailTranslatedText||!sameTranslationRead(m,ref)||!opaqueMailTranslationRef(m,ref))return;
- mailAutoAttempted=true;
- runLocalReaderTranslation(m,ref,true)
-}
-function changeLocalAutoPreference(member){
- if(!mailDeviceUtc8()||!localMailKey(member)||!localPreferenceAvailable(member))return;
- const off=!mailAutoDisabled(member);setMailAutoDisabled(member,off);
- if(off&&curRef?.member===member)cancelLocalAutoHealthRecheck();
- if(off&&translationPending?.engine==="local"&&translationPending.auto&&curRef?.member===member){
-  translationPending.controller.abort();translationPending=null;mailTranslationStatus="";mailTranslationRetry=false;
+function requestMailTranslation(options={}){
+ const m=cur,ref=curRef;if(!m||!mailTranslationAllowed(ref)||translationPending)return;
+ mailReaderChoice="zh";
+ const offered=options.download?mailDownloadOffer:null;
+ if(options.download&&!offered)return;
+ if(options.english&&!mailSourceOffer)return;
+ if(options.english){mailTranslationSource="en";mailSourceOffer=false}
+ if(mailTranslationHadChanges&&mailTranslatedText&&!options.continuation&&!options.download&&!options.english){
+  showingZh=true;paintMailTranslation();resetMailReaderScroll();return
  }
- paintMailTranslation();
- if(!off&&cur&&curRef?.member===member){
-  mailAutoAttempted=false;
-  syncLocalReaderTranslation(cur,curRef)
- }
+ if(mailDownloadOffer&&!options.download&&!options.english){paintMailTranslation();return}
+ if(mailSourceOffer&&!options.english){paintMailTranslation();return}
+ if(options.continuation&&(!mailTranslationOffset||mailTranslationDone||mailTranslationOffset>=mailTranslationTextSource.length))return;
+ if(mailTranslationDone&&!mailTranslationHadChanges){mailTranslationStatus="原文已无需翻译。";paintMailTranslation();return}
+ runBrowserMailTranslation(m,ref,{automatic:false,offered})
 }
-async function runLocalReaderTranslation(m,ref,automatic){
- const token=opaqueMailTranslationRef(m,ref);
- if(!token||!sameTranslationRead(m,ref)||translationPending||!currentLocalReaderCapability()?.ready||
-   (automatic&&(!mailDeviceUtc8()||mailAutoDisabled(ref.member))))return;
- const controller=new AbortController(),ticket={engine:"local",auto:!!automatic,controller};
- translationPending=ticket;mailTranslationStatus="";mailTranslationRetry=false;paintMailTranslation();
- const timer=setTimeout(()=>controller.abort(),25000);
- const same=()=>translationPending===ticket&&sameTranslationRead(m,ref);
- const apply=()=>same()&&(!automatic||(mailDeviceUtc8()&&!mailAutoDisabled(ref.member)));
+async function runBrowserMailTranslation(m,ref,{automatic=false,offered=null}={}){
+ const helper=browserTranslationEngine();
+ if(!helper){mailTranslationStatus="当前浏览器尚不支持设备端翻译，已保留原文。";paintMailTranslation();return}
+ if(translationPending||!mailTranslationAllowed(ref)||!browserMailReadCurrent(m,ref,detailEpoch,scopeKey(),mailWorkspace?.csrf||me))return;
+ if(automatic&&(mailReaderChoice!=="auto"||!mailDeviceUtc8()||mailAutoDisabled(ref.member)))return;
+ const controller=new AbortController(),ticket={controller,automatic,phase:"check"};
+ const epoch=detailEpoch,scope=scopeKey(),session=mailWorkspace?.csrf||me;
+ const same=()=>translationPending===ticket&&!controller.signal.aborted&&browserMailReadCurrent(m,ref,epoch,scope,session);
+ const apply=()=>same()&&(!automatic||(mailReaderChoice==="auto"&&mailDeviceUtc8()&&!mailAutoDisabled(ref.member)));
+ const hadText=mailTranslationHadChanges;
+ translationPending=ticket;mailTranslationStatus="";mailDownloadOffer=null;mailSourceOffer=false;
+ ticket.timer=setTimeout(()=>{
+  if(translationPending!==ticket)return;
+  controller.abort();translationPending=null;
+  if(browserMailReadCurrent(m,ref,epoch,scope,session)){mailTranslationStatus=offered?"语言包下载或翻译等待过久，可稍后重试；已保留原文。":"设备端翻译超时，可稍后重试；已保留原文。";paintMailTranslation()}
+ },offered?180000:120000);paintMailTranslation();
  try{
-  const payload={folder:ref.folder,uid:cleanUid(ref.uid),uid_validity:cleanUid(ref.validity),translation_ref:token};
-  const d=await scopedMailApi(MAIL_LOCAL_MESSAGE,{method:"POST",redirect:"error",signal:controller.signal,body:JSON.stringify(payload)},ref.member);
+  const text=browserReadText();
+  if(!text.trim()){mailTranslationStatus="没有可翻译的正文，已保留原文。";return}
+  if(!mailTranslationSource){
+   const detected=await helper.detectSource(text,{signal:controller.signal});
+   if(!apply())return;
+   if(typeof detected==="string"&&detected)mailTranslationSource=detected;
+   else {mailSourceOffer=true;return}
+  }
+  const source=mailTranslationSource;
+  const cap=offered?.source===source?offered.cap:await helper.capability(source);
   if(!apply())return;
-  const translated=d?.status==="translated"&&d.source==="en"&&d.target===MAIL_LOCAL_TARGET&&typeof d.text==="string"?d.text:"";
-  if(translated.trim()&&translated.trim()!==mailTranslationText(m).trim()){
-   mailTranslatedText=translated;mailTranslationEngine="local";showingZh=mailReaderChoice!=="original"&&(!automatic||($("#detailScroll")?.scrollTop||0)<8);if(showingZh&&!automatic)resetMailReaderScroll()
-  }else if(d?.status==="not_needed"){
-   mailTranslationStatus="未检测到需要翻译的英文，已保留原文。"
+  mailReadCapability=cap;
+  if(cap?.state==="not_needed"){mailTranslationStatus="原文已无需翻译。";return}
+  if(cap?.state==="downloadable"&&!offered){mailDownloadOffer={source,cap};return}
+  if(cap?.state==="downloading"&&!offered){mailTranslationStatus="设备语言包正在准备，请稍后点击中文。";return}
+  if(cap?.state!=="available"&&!(offered&&["downloadable","downloading"].includes(cap?.state))){
+   mailTranslationStatus="当前设备没有可用的翻译语言包，已保留原文。";return
+  }
+  ticket.phase=offered?"download":"prepare";paintMailTranslation();
+  const start=mailTranslationOffset;
+  const result=await helper.translate(text,{source,start,automatic,allowDownload:!!offered,signal:controller.signal,onProgress:progress=>{
+   if(apply()){const phase=progress?.phase;if(["prepare","download","translation"].includes(phase)){ticket.phase=phase;paintMailTranslation()}}
+  }});
+  if(!apply())return;
+  if(["translated","not_needed"].includes(result?.status)&&typeof result.text==="string"){
+   const next=Number(result.nextOffset);
+   if(!Number.isInteger(next)||next<=start||next>text.length){mailTranslationStatus="设备译文未完成，已保留原文。";return}
+   // An unchanged batch still advances its exact offset and preserves its original output for stitching.
+   mailTranslatedText+=result.text;
+   mailTranslationHadChanges=mailTranslationHadChanges||(result.status==="translated"&&!!result.text.trim());
+   mailTranslationOffset=next;mailTranslationDone=result.done===true&&next===text.length;
+   if(mailTranslationDone&&!mailTranslationHadChanges){mailTranslatedText="";showingZh=false;mailTranslationStatus="原文已无需翻译。";return}
+   showingZh=mailTranslationHadChanges&&mailReaderChoice!=="original"&&(!automatic||($("#detailScroll")?.scrollTop||0)<8);
+   if(!mailTranslationHadChanges&&next<text.length)mailTranslationStatus="当前段无需翻译，仍有后续正文。";
+   else if(next===text.length&&!mailTranslationDone)mailTranslationStatus="译文尚未确认完整，已保留原文。";
+   if(showingZh&&!automatic&&!hadText)resetMailReaderScroll();
+  }else if(result?.status==="download_required"){
+   const fresh=await helper.capability(source);if(!apply())return;
+   if(fresh?.state==="downloadable")mailDownloadOffer={source,cap:fresh};
+   else mailTranslationStatus="设备语言包尚未就绪，请稍后点击中文。"
   }else{
-   mailTranslationStatus="本地翻译未返回可用译文，已保留原文。";
-   mailTranslationRetry=true
+   mailTranslationStatus=result?.status==="manual_required"?"请手动点击中文继续设备端翻译。":
+    result?.status==="unavailable"?"当前设备没有可用的翻译语言包，已保留原文。":"设备端翻译未完成，可稍后重试；已保留原文。"
   }
- }catch(e){
-  if(apply()){
-   const code=e?.status;
-   mailTranslationStatus=controller.signal.aborted?"本地翻译超时，可稍后重试；已保留原文。":
-    code===409?"翻译引用已失效，请重新打开这封邮件；已保留原文。":
-    code===429?"本地翻译繁忙，请至少2秒后重试；已保留原文。":
-    [502,503,504].includes(code)?"本地翻译暂不可用，可稍后重试；已保留原文。":
-    code===401?"登录已过期，请重新登录；已保留原文。":
-    code===403?"当前邮箱授权不可用，请重新进入邮箱；已保留原文。":
-    code===400?"翻译请求已失效，请重新打开这封邮件；已保留原文。":"本地翻译未完成，可稍后重试；已保留原文。";
-   mailTranslationRetry=true
-  }
+ }catch{
+  if(apply())mailTranslationStatus="设备端翻译未完成，可稍后重试；已保留原文。"
  }finally{
-  clearTimeout(timer);
-  if(same()){translationPending=null;paintMailTranslation()}
+  clearTimeout(ticket.timer);
+  if(translationPending===ticket){translationPending=null;if(browserMailReadCurrent(m,ref,epoch,scope,session))paintMailTranslation()}
  }
 }
+
 
 function quote(m){return `\n\n----- 原邮件 -----\n发件人：${m.from}\n日期：${m.date}\n主题：${m.subject}\n\n${m.text||""}`}
 function reply(){if(!cur||!curRef||allInbox||!fixedFolderKey(curRef.folder))return;const s=String(cur.subject||"");
