@@ -1070,20 +1070,25 @@ body{color:var(--mail-ink);line-height:1.45}
 /* Consistent reader chrome: one scrolling article, controls remain outside it. */
 .detailpane{min-height:0}
 .workspace.reading .detailpane>.readbar{grid-row:1}
-.workspace.reading .detailpane>.reader-languagebar{grid-row:2}
+.workspace.reading .detailpane>#mailTranslateStatus{grid-row:2}
 .workspace.reading .detailpane>#detailScroll{grid-row:3}
 .workspace.reading .detailpane>#phoneReadActions{grid-row:4}
 
 .detailpane .detail-scroll{min-height:0;flex:1 1 auto;overflow-y:auto;overscroll-behavior-y:contain}
-.reader-languagebar[hidden],.phone-reader-tools[hidden],.reader-original-label[hidden],.mail-companion[hidden]{display:none!important}
-.reader-languagebar{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;padding:7px max(18px,env(safe-area-inset-right)) 8px max(18px,env(safe-area-inset-left));border-bottom:1px solid var(--oa-line);background:#fff;}
-.reader-segments{display:grid;grid-template-columns:1fr 1fr;width:min(238px,100%);flex:0 0 auto;gap:3px;padding:3px;background:#edf0f4;border-radius:11px}
-.reader-segments button{min-height:34px;padding:0 12px;color:var(--oa-meta);border-radius:8px;font-weight:600;font-size:13px;white-space:nowrap;outline-offset:1px}
-.reader-segments button[aria-pressed="true"]{color:var(--oa-ink);background:#fff;box-shadow:0 1px 4px #242b3b1a}
+.reader-languagebar[hidden],#mailTranslateStatus[hidden],.phone-reader-tools[hidden],.reader-original-label[hidden],.mail-companion[hidden]{display:none!important}
+/* The reader language switch shares the back/navigation row. Status occupies a row only when necessary. */
+.readbar .reader-controls{display:flex;flex:1 1 auto;justify-content:flex-end;min-width:0;gap:7px}
+.readbar #readBack{flex:0 1 auto;max-width:44%;min-width:0}
+.readbar #readBack .ic{flex:none}
+.readbar .reader-controls .toolbar-current,.readbar #readerMoreTrigger{display:none}
+.reader-languagebar{flex:0 0 auto;min-width:0;display:flex;align-items:center;position:relative}
+.reader-segments{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:3px;background:#eef1f5;border-radius:999px;isolation:isolate}
+.reader-segments button{display:block;min-width:60px;min-height:32px;padding:0 12px;color:var(--oa-meta);border:0;border-radius:999px;background:transparent;font-weight:600;font-size:13px;white-space:nowrap;outline-offset:1px;line-height:1.25}
+.reader-segments button[aria-pressed="true"]{color:#fff;background:var(--oa-blue);box-shadow:0 1px 3px #0d4a8c29}
+.reader-segments button:not([aria-pressed="true"]):not(:disabled):hover{background:#e2e7ef;color:var(--oa-ink)}
 .reader-segments button:disabled{cursor:wait;opacity:.7}
-.reader-languagebar .reader-translation-meta{max-width:100%;font-size:12px;line-height:1.35;color:var(--oa-meta)}
-.reader-languagebar .reader-translation-status{width:100%;max-width:720px;text-align:center;margin:0;padding:0;font-size:12px;}
-.reader-languagebar .reader-translation-empty{margin:0;padding:0;text-align:center}
+.reader-translation-meta{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.detailpane>#mailTranslateStatus{margin:0;padding:7px max(18px,env(safe-area-inset-right)) 7px max(18px,env(safe-area-inset-left));font-size:12px;line-height:1.4;text-align:center;color:var(--oa-meta);background:#f8f9fb;border-bottom:1px solid var(--oa-line);overflow-wrap:anywhere}
 .detailpane #phoneReadActions{flex:none;display:block;position:relative;margin:0;padding:8px max(24px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));border-top:1px solid var(--oa-line);background:#fff}
 .detailpane #phoneReadActions .actions{display:flex;justify-content:space-around;gap:4px;max-width:590px;margin:0 auto;align-items:stretch;flex-wrap:nowrap}
 .detailpane #phoneReadActions .act-btn{flex:1 1 0;min-width:0;min-height:44px;padding:5px 7px;border:0;border-radius:10px;background:transparent;color:var(--oa-blue);font-size:12px;font-weight:580;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
@@ -1098,11 +1103,16 @@ body{color:var(--mail-ink);line-height:1.45}
 .detail .mail-companion .translation-jump{margin-top:8px;color:var(--oa-blue)}
 @media(max-width:899px){
  #app.is-reading .readbar{padding-inline:max(13px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right))}
- .reader-languagebar{gap:4px 8px;padding:5px max(14px,env(safe-area-inset-right)) 6px max(14px,env(safe-area-inset-left))}
- .reader-segments{width:min(226px,100%)}
- .reader-segments button{min-height:44px}
- .reader-languagebar .reader-translation-meta{flex:1 0 100%;text-align:center;font-size:11px}
- .reader-languagebar .reader-translation-status{font-size:12px;line-height:1.35}
+ .readbar .reader-controls{gap:6px}
+ .readbar .reader-controls .toolbar-current{display:block;max-width:38vw}
+ .readbar .reader-controls:has(.reader-languagebar:not([hidden])) .toolbar-current{display:none}
+ .readbar #readBack{max-width:43%}
+ .readbar #readerMoreTrigger{display:flex;min-width:44px;min-height:44px;padding:0;border:0;background:transparent}
+ .readbar #readerMoreTrigger:hover,.readbar #readerMoreTrigger[aria-expanded="true"]{background:var(--oa-tint)}
+ .readbar #readerMoreTrigger .more-label{display:none}
+ .reader-segments{padding:2px;gap:2px}
+ .reader-segments button{min-width:58px;min-height:40px;padding:0 11px}
+ .detailpane>#mailTranslateStatus{padding-inline:max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-left))}
  .detailpane #phoneReadActions{padding:5px max(8px,env(safe-area-inset-right)) max(7px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
  .detailpane #phoneReadActions .actions{gap:2px;width:100%}
  .detailpane #phoneReadActions .act-btn{flex-direction:column;font-size:10.5px;line-height:1.25;min-height:48px;gap:3px;padding:4px 2px}
@@ -1672,7 +1682,7 @@ function layoutReaderActions(){
  bar.querySelectorAll("button").forEach(b=>{b.disabled=busy})
 }
 function clearReaderChrome(){
- for(const id of ["phoneReadActions","readerLanguageBar"]){const box=$("#"+id);if(box){box.replaceChildren();box.hidden=true}}
+ for(const id of ["phoneReadActions","readerLanguageBar","mailTranslateStatus"]){const box=$("#"+id);if(box){box.replaceChildren();box.hidden=true}}
 }
 phoneMailMedia.addEventListener("change",()=>{
  if(!phoneMailMedia.matches&&phoneMailboxes){phoneMailboxes=false;phoneShellState();if(!$("#rows")?.children.length)listView()}
@@ -1863,8 +1873,9 @@ function shell(){closeMoreMail(false);++listEpoch;++detailEpoch;app.classList.re
   <section class="detailpane" id="detailPane" aria-label="阅读邮件">
    <header class="readbar"><button type="button" class="back" id="readBack" onclick="backMailList()">${ic("back")}<span class="read-back-label"></span></button>
     <div class="toolbar-controls reader-controls"><span class="toolbar-current"></span>
+     <div class="reader-languagebar" id="readerLanguageBar" role="group" aria-label="阅读语言" hidden></div>
      <button type="button" class="toolbar-more" id="readerMoreTrigger" onclick="openMoreMail(this)" aria-haspopup="dialog" aria-controls="mailMore" aria-expanded="false" aria-label="更多" title="更多">${ic("more")}<span class="more-label">更多</span></button></div></header>
-   <div class="reader-languagebar" id="readerLanguageBar" role="group" aria-label="阅读语言" hidden></div>
+    <p class="reader-translation-status" id="mailTranslateStatus" role="status" aria-live="polite" hidden></p>
    <div class="detail-scroll" id="detailScroll" tabindex="0" role="region" aria-label="邮件阅读区"></div><div class="phone-reader-tools" id="phoneReadActions" role="group" aria-label="当前邮件操作" hidden></div>
   </section>
  </main>
@@ -2472,6 +2483,11 @@ function renderDetail(m,ref){
  const primary=primaryReaderCommand(ref),translation=readerTranslationMarkup(m,ref);
  const lang=$("#readerLanguageBar"),actions=$("#phoneReadActions");
  if(lang){lang.innerHTML=translation;lang.hidden=!translation}
+ const translationStatus=$("#mailTranslateStatus");
+ if(translationStatus){
+  translationStatus.textContent=translation?"":mailTranslationAllowed(ref)?"没有可翻译内容，保留原文。":"当前视图仅支持原文。";
+  translationStatus.hidden=!!translation
+ }
  if(actions){actions.innerHTML=primary?`<div class="actions">${primary}</div>`:"";actions.hidden=!primary}
  $("#detailScroll").innerHTML=`<article class="detail">
   <h1>${esc(m.subject)}</h1>
@@ -2498,7 +2514,7 @@ let showingZh=false,mailTranslatedText="",mailTranslationStatus="",mailTranslati
 function resetMailTranslation(){
  translationPending?.controller?.abort();
  showingZh=false;translationPending=null;mailTranslatedText="";mailTranslationStatus="";mailTranslationRetry=false;mailReaderChoice="auto";
- mailReadCapability=null;mailManualPathCheck=null;mailAutoAttempted=false;mailTranslationEngine=""
+ mailReadCapability=null;mailManualPathCheck=null;mailAutoAttempted=false;mailAutoHealthRetried=false;cancelLocalAutoHealthRecheck();mailTranslationEngine=""
 }
 function mailTranslationText(m){
  return typeof m?.text==="string"&&m.text.trim()?m.text:""
@@ -2507,19 +2523,17 @@ function mailTranslationAllowed(ref){
  return !!ref&&(fixedFolderKey(ref.folder)||customFolderKey(ref.folder))&&(!allInbox||!!(ref.member&&memberAccount(ref.member)&&opaqueMailTranslationRef(cur,ref)))
 }
 function readerTranslationMarkup(m,ref){
- if(!mailTranslationAllowed(ref))return '<p class="reader-translation-empty">当前视图仅支持原文</p>';
- if(!mailTranslationText(m)&&!opaqueMailTranslationRef(m,ref))return '<p class="reader-translation-empty">没有可翻译正文 · 原文保留</p>';
+ if(!mailTranslationAllowed(ref)||(!mailTranslationText(m)&&!opaqueMailTranslationRef(m,ref)))return "";
  return `<div class="reader-segments" role="group" aria-label="切换阅读语言">
   <button id="mailOriginalToggle" type="button" aria-pressed="true" aria-controls="mbody" onclick="chooseMailOriginal(false)">原文</button>
   <button id="mailTranslateToggle" type="button" aria-pressed="false" aria-controls="mailCompanion" aria-describedby="mailTranslateMeta" onclick="requestMailTranslation()">中文</button>
  </div>
- <span class="reader-translation-meta" id="mailTranslateMeta"></span>
- <p class="reader-translation-status" id="mailTranslateStatus" role="status" hidden></p>`
+ <span class="reader-translation-meta" id="mailTranslateMeta"></span>`
 }
 function resetMailReaderScroll(){const sc=$("#detailScroll");if(sc)sc.scrollTop=0}
 function chooseMailOriginal(focus=false){
  if(!cur||!curRef)return;
- mailReaderChoice="original";showingZh=false;paintMailTranslation();
+ cancelLocalAutoHealthRecheck();mailReaderChoice="original";showingZh=false;paintMailTranslation();
  if(focus)$("#mbody")?.focus({preventScroll:true});
  resetMailReaderScroll()
 }
@@ -2536,22 +2550,23 @@ function paintMailTranslation(){
  const cap=currentLocalReaderCapability();
  meta.textContent=translatedView?(mailTranslationEngine==="local"?"机器译文 · 本地":"机器译文 · 外部授权"):
   mailTranslatedText?"可切换中文 · 保留原文":cap?.ready?"本地翻译 · 不外发":
-  !cap&&opaqueMailTranslationRef(cur)?"检查本地翻译":"外部翻译 · 需确认";
+  opaqueMailTranslationRef(cur)?(cap?.reason==="unsupported"?"当前仅保留原文":cap?"本地翻译 · 可重试":"检查本地翻译"):"外部翻译 · 需确认";
+ action.title=meta.textContent;
  const note=translationPending?(translationPending.engine==="local"?"正在本地翻译，原文仍可阅读。":"正在翻译，原文仍可阅读。"):mailManualPathCheck?"正在检查翻译服务…":mailTranslationStatus;
  status.hidden=!note;status.textContent=note
 }
 async function requestMailTranslation(){
  const ref=curRef,target=cur,text=mailTranslationText(target);
  if(!target||!mailTranslationAllowed(ref)||(!text&&!opaqueMailTranslationRef(target,ref))||translationPending||mailManualPathCheck)return;
- mailReaderChoice="zh";
+ cancelLocalAutoHealthRecheck();mailReaderChoice="zh";
  if(mailTranslatedText){showingZh=true;paintMailTranslation();resetMailReaderScroll();return}
  if(opaqueMailTranslationRef(target,ref)){
   const preparing={};mailManualPathCheck=preparing;paintMailTranslation();
-  const cap=await probeLocalMailTranslation(ref.member);
+  const cap=await probeLocalMailTranslation(ref.member,{retryNegative:true});
   if(mailManualPathCheck!==preparing||!sameTranslationRead(target,ref))return;
   mailManualPathCheck=null;mailReadCapability=cap;paintMailTranslation();
   if(cap?.ready){await runLocalReaderTranslation(target,ref,false);return}
-  mailTranslationStatus="本地翻译暂时不可用，已保留原文。";paintMailTranslation();return;
+  mailTranslationStatus=localCapabilityMessage(cap);paintMailTranslation();return;
  }
  if(!confirm("翻译将把这封邮件的纯文本正文发送给外部翻译服务。确认继续？"))return;
  const data={folder:ref.folder,uid:ref.uid,text,confirmExternal:true};
@@ -2583,7 +2598,16 @@ async function requestMailTranslation(){
 /* Local automatic translation only. This route never falls through to the external translator. */
 const MAIL_LOCAL_CAP="/api/translation/capability",MAIL_LOCAL_MESSAGE="/api/translation/message",MAIL_LOCAL_TARGET="zh-Hans";
 const mailLocalCapabilities=new Map(),mailAutoPreferences=new Map();
-let mailLocalEpoch=0,mailReadCapability=null,mailManualPathCheck=null,mailAutoAttempted=false,mailTranslationEngine="";
+let mailLocalEpoch=0,mailReadCapability=null,mailManualPathCheck=null,mailAutoAttempted=false,mailAutoHealthRetried=false,mailAutoHealthTimer=null,mailTranslationEngine="";
+function cancelLocalAutoHealthRecheck(){
+ if(mailAutoHealthTimer!==null)clearTimeout(mailAutoHealthTimer);
+ mailAutoHealthTimer=null
+}
+function localCapabilityMessage(cap){
+ if(cap?.reason==="unsupported")return "当前邮箱暂不支持本地翻译，已保留原文。";
+ if(cap?.reason==="unauthorized")return "当前邮箱授权不可用，请重新进入邮箱；已保留原文。";
+ return "本地翻译暂不可用，请稍后重试；已保留原文。"
+}
 function mailDeviceUtc8(){return new Date().getTimezoneOffset()===-480}
 function localMailKey(member){
  if(mailWorkspace)return member&&memberAccount(member)?member:"";
@@ -2621,23 +2645,24 @@ function localPreferenceAvailable(member){
  const e=mailLocalCapabilities.get(localMailKey(member));
  return e?.session===localMailSession()&&e.cap?.ready===true
 }
-function probeLocalMailTranslation(member){
+function probeLocalMailTranslation(member,{retryNegative=false}={}){
  const k=localMailKey(member),session=localMailSession();
  if(!k)return Promise.resolve(null);
  const known=mailLocalCapabilities.get(k);
  if(known?.session===session){
   if(known.promise)return known.promise;
-  if(known.expires>Date.now())return Promise.resolve(known.cap)
+  if(known.expires>Date.now()&&(!retryNegative||known.cap?.ready===true))return Promise.resolve(known.cap)
  }
  const controller=new AbortController(),entry={session,controller,cap:null,expires:0,promise:null};
  mailLocalCapabilities.set(k,entry);
  const timeout=setTimeout(()=>controller.abort(),2400);
  entry.promise=scopedMailApi(MAIL_LOCAL_CAP,{method:"GET",redirect:"error",signal:controller.signal},member).then(d=>{
   const read=d?.mode==="local"&&d.target===MAIL_LOCAL_TARGET&&d.ready===true;
-  return {ready:read,target:read?d.target:""}
- }).catch(()=>({ready:false,target:""})).then(cap=>{
+  const reason=read?"":d?.mode==="local"&&d.target===MAIL_LOCAL_TARGET?"busy":d?.mode==="off"&&d.target===MAIL_LOCAL_TARGET?"unavailable":d&&typeof d.mode==="string"?"unsupported":"unavailable";
+  return {ready:read,target:read?d.target:"",reason}
+ }).catch(e=>({ready:false,target:"",reason:[401,403].includes(e?.status)?"unauthorized":"unavailable"})).then(cap=>{
   if(mailLocalCapabilities.get(k)!==entry||localMailSession()!==session||localMailKey(member)!==k)return null;
-  entry.cap=cap;entry.expires=Date.now()+(cap.ready?45000:12000);return cap
+  entry.cap=cap;entry.expires=Date.now()+(cap.ready?45000:3000);return cap
  }).finally(()=>{clearTimeout(timeout);entry.promise=null;entry.controller=null});
  return entry.promise
 }
@@ -2666,8 +2691,27 @@ function syncLocalReaderTranslation(m,ref){
  probeLocalMailTranslation(ref.member).then(cap=>{
   if(!sameTranslationRead(m,ref))return;
   mailReadCapability=cap;paintMailTranslation();
-  offerLocalAutomaticTranslation(m,ref,cap)
+  if(cap?.ready)offerLocalAutomaticTranslation(m,ref,cap);
+  else scheduleLocalAutoHealthRecheck(m,ref,cap)
  })
+}
+function localAutoHealthEligible(m,ref){
+ return mailReaderChoice==="auto"&&mailDeviceUtc8()&&!mailAutoDisabled(ref.member)&&!mailAutoAttempted&&
+  !mailManualPathCheck&&!translationPending&&!mailTranslatedText&&sameTranslationRead(m,ref)&&!!opaqueMailTranslationRef(m,ref)
+}
+function scheduleLocalAutoHealthRecheck(m,ref,cap){
+ // One extra lightweight capability GET per open message, never a repeated automatic inference POST.
+ if(mailAutoHealthRetried||!["busy","unavailable"].includes(cap?.reason)||!localAutoHealthEligible(m,ref))return;
+ mailAutoHealthRetried=true;
+ mailAutoHealthTimer=setTimeout(async()=>{
+  mailAutoHealthTimer=null;
+  if(!localAutoHealthEligible(m,ref))return;
+  const checked=await probeLocalMailTranslation(ref.member,{retryNegative:true});
+  if(!localAutoHealthEligible(m,ref))return;
+  mailReadCapability=checked;paintMailTranslation();
+  if(checked?.ready)offerLocalAutomaticTranslation(m,ref,checked);
+  else {mailTranslationStatus=localCapabilityMessage(checked);paintMailTranslation()}
+ },3000)
 }
 function offerLocalAutomaticTranslation(m,ref,cap){
  if(!cap?.ready||!mailDeviceUtc8()||mailAutoDisabled(ref.member)||mailAutoAttempted||mailManualPathCheck||
@@ -2678,6 +2722,7 @@ function offerLocalAutomaticTranslation(m,ref,cap){
 function changeLocalAutoPreference(member){
  if(!mailDeviceUtc8()||!localMailKey(member)||!localPreferenceAvailable(member))return;
  const off=!mailAutoDisabled(member);setMailAutoDisabled(member,off);
+ if(off&&curRef?.member===member)cancelLocalAutoHealthRecheck();
  if(off&&translationPending?.engine==="local"&&translationPending.auto&&curRef?.member===member){
   translationPending.controller.abort();translationPending=null;mailTranslationStatus="";mailTranslationRetry=false;
  }
@@ -2693,7 +2738,7 @@ async function runLocalReaderTranslation(m,ref,automatic){
    (automatic&&(!mailDeviceUtc8()||mailAutoDisabled(ref.member))))return;
  const controller=new AbortController(),ticket={engine:"local",auto:!!automatic,controller};
  translationPending=ticket;mailTranslationStatus="";mailTranslationRetry=false;paintMailTranslation();
- const timer=setTimeout(()=>controller.abort(),15000);
+ const timer=setTimeout(()=>controller.abort(),25000);
  const same=()=>translationPending===ticket&&sameTranslationRead(m,ref);
  const apply=()=>same()&&(!automatic||(mailDeviceUtc8()&&!mailAutoDisabled(ref.member)));
  try{
@@ -2711,7 +2756,14 @@ async function runLocalReaderTranslation(m,ref,automatic){
   }
  }catch(e){
   if(apply()){
-   mailTranslationStatus=controller.signal.aborted?"本地翻译超时，已保留原文。":"本地翻译暂时不可用，已保留原文。";
+   const code=e?.status;
+   mailTranslationStatus=controller.signal.aborted?"本地翻译超时，可稍后重试；已保留原文。":
+    code===409?"翻译引用已失效，请重新打开这封邮件；已保留原文。":
+    code===429?"本地翻译繁忙，请至少2秒后重试；已保留原文。":
+    [502,503,504].includes(code)?"本地翻译暂不可用，可稍后重试；已保留原文。":
+    code===401?"登录已过期，请重新登录；已保留原文。":
+    code===403?"当前邮箱授权不可用，请重新进入邮箱；已保留原文。":
+    code===400?"翻译请求已失效，请重新打开这封邮件；已保留原文。":"本地翻译未完成，可稍后重试；已保留原文。";
    mailTranslationRetry=true
   }
  }finally{
