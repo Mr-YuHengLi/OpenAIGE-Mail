@@ -1,6 +1,6 @@
 
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="oa-webmail-build" content="__OA_WEBMAIL_BUILD__"><meta name="oa-webmail-release" content="OPS2026YH12241397">
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="oa-webmail-build" content="__OA_WEBMAIL_BUILD__"><meta name="oa-webmail-release" content="Openaige2026December241510">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="color-scheme" content="light">
 <title>Openaige 邮箱</title>
@@ -1540,7 +1540,7 @@ html,body{max-width:100%;overscroll-behavior:none}
 const current=document.querySelector('meta[name="oa-webmail-build"]')?.content||"";
  const release=document.querySelector('meta[name="oa-webmail-release"]')?.content||"";
  // Release label is fixed per published build. Content fingerprint remains internal.
- const releaseLabel=/^OPS\d{4}YH\d{8}$/.test(release)?release:"未标记";
+ const releaseLabel=/^Openaige\d{4}(?:January|February|March|April|May|June|July|August|September|October|November|December)(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])[0-5]\d$/.test(release)?release:"未标记";
 const valid=/^[0-9a-f]{12}$/.test(current)&&["/","/index.html"].includes(location.pathname);
 const controls=new Set();
 let latest="",status="",pendingWrites=0,checking=null,lastCheck=0,banner=null;
