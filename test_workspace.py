@@ -1,4 +1,4 @@
-import http.client, json, unittest
+import contextlib, http.client, json, unittest
 from unittest import mock
 from test_multiprovider import Cases, app
 
@@ -184,7 +184,8 @@ class WorkspaceTests(Cases):
             def select(self,*args,**kwargs):return "OK",[b"1"]
             def response(self,*args):return "UIDVALIDITY",[b"12"]
             def fetch(self,*args):return "OK",[b"1 (UID 7)"]
-        with app.db() as db: identity=app.workspace.identity(db,a["members"][0]["email"])
+        with contextlib.closing(app.db()) as db:
+            identity=app.workspace.identity(db,a["members"][0]["email"])
         class Box:
             provider,credential_fingerprint=identity
             def run(self,fn):return fn(C(),{"inbox":"INBOX"})
