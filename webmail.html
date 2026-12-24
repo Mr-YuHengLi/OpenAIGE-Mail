@@ -2154,7 +2154,7 @@ function bindMailCredentials(form,msg,previousEmail,endpoint,complete,onBusy=()=
   else select.focus({preventScroll:true})
  });
  form.onsubmit=async e=>{
-  e.preventDefault();if(busy||capacityBlocked||!form.isConnected)return;
+  e.preventDefault();if(busy||capacityBlocked||!form.isConnected||logoutFlight)return;
   matchAddress();
   const p=current(),address=email.value.trim(),password=pw.value;
   if(!loginProviderAvailable(p)||!validAddress()||!supportsDomain(p)||!address||!password)return;
@@ -2162,10 +2162,15 @@ function bindMailCredentials(form,msg,previousEmail,endpoint,complete,onBusy=()=
   if(!catalog.legacy||endpoint!=="/api/login")body.provider=p.id;
   busy=true;onBusy(true);form.setAttribute("aria-busy","true");err.textContent="";state();
   try{
-   const d=endpoint==="/api/login"?await api(endpoint,{method:"POST",body:JSON.stringify(body)}):await workspaceMutation(endpoint,body);
+   // The native OAuth renderer replaces the legacy completion anchor above.
+    // Its first-party authorization flow must keep the legacy login/start path.
+    const directLogin=endpoint==="/api/login"&&location.pathname==="/"&&typeof completeNativeOAuthLogin!=="function";
+    const d=endpoint==="/api/login"?await api(endpoint,{method:"POST",mode:"same-origin",redirect:"error",...(directLogin?{headers:{"X-Webmail-Login":"workspace-v1"}}:{}),body:JSON.stringify(body)}):await workspaceMutation(endpoint,body);
    if(!form.isConnected)return;
    if(endpoint==="/api/login"&&(typeof d.email!=="string"||!d.email))throw new Error("没有收到登录确认，请重试。");
-   pw.value="";await complete(d,{provider:p.id,email:address})
+   pw.value="";
+    if(directLogin&&d.workspace_login==="workspace-v1")await completeMailboxLogin(d,{provider:p.id,email:address});
+    else await complete(d,{provider:p.id,email:address})
   }catch(e){
    if(!form.isConnected)return;
    pw.value="";
@@ -2175,7 +2180,7 @@ function bindMailCredentials(form,msg,previousEmail,endpoint,complete,onBusy=()=
       const d=await api("/api/workspace");if(!form.isConnected)return;
       if(Array.isArray(d.members)&&d.members.length){installWorkspace(d,activeMember);renderFolders();err.textContent=mailLimitNotice()}
      }catch{}
-    }else err.textContent=e.message;
+    }else err.textContent=e.code==="active_workspace_use_add_or_logout"?"当前已有登录邮箱，请刷新页面后管理邮箱或退出登录。":e.code==="workspace_cookie_ambiguous"?"浏览器邮箱会话冲突，已尝试清理，请重新登录。":e.message;
    }finally{busy=false;onBusy(false);if(form.isConnected){form.removeAttribute("aria-busy");state()}}
  };
  state();
@@ -2273,12 +2278,12 @@ function dismissMailAccounts(force=false,restore=true){
  if(restore&&focus?.isConnected)focus.focus({preventScroll:true});
  return true
 }
-function clearWorkspaceView(msg=""){
+function clearWorkspaceView(msg="",previousEmail=""){
  ++mailboxEntryEpoch;
  closeMoreMail(false);
  clearLocalTranslationSession();
  dismissMailAccounts(true,false);accountBusy=false;mailWorkspace=null;workspaceAvailable=false;activeMember="";allInbox=false;me=null;
- resetScope();expandedMailboxes.clear();folderCatalogs.clear();mailPageMemo.clear();phoneMailboxes=false;phoneNavTop=0;loginView(msg)
+ resetScope();expandedMailboxes.clear();folderCatalogs.clear();mailPageMemo.clear();phoneMailboxes=false;phoneNavTop=0;loginView(msg,previousEmail)
 }
 function displayScope(f="inbox",focusMobile=false){
  if(phoneMailboxes&&$("#sidebar"))phoneNavTop=$("#sidebar").scrollTop;
@@ -2503,7 +2508,7 @@ async function openMailAccounts(){
   else{renderFolders();drawAccountSheet()}
  }).catch(()=>{})
 }
-let mailboxEntryEpoch=0;
+let mailboxEntryEpoch=0,logoutFlight=null;
 function checkedUpgrade(data,identity,prior){
  const w=parseMailWorkspace(data),m=w.members[0];
  if(w.members.length!==1||w.version!==1||!m||m.email!==identity.email||m.provider!==identity.provider||
@@ -2528,6 +2533,29 @@ async function upgradeMailbox(identity){
   checkedUpgrade(actual,identity,first);
   return actual
  }finally{clearTimeout(timeout)}
+}
+function mailboxEntryError(e){
+ if(e?.status>=500)return "邮箱服务暂时不可用，请稍后刷新重试。";
+ if(e?.name==="TypeError"||e?.name==="AbortError")return "网络连接未确认，请刷新页面后重试。";
+ return "邮箱会话已变化。请刷新后核对账号，或重新登录。"
+}
+async function completeMailboxLogin(data,entered){
+ if(data.workspace_login!=="workspace-v1")return beginMailbox(data.email);
+ const identity={email:entered.email.trim().toLowerCase(),provider:entered.provider};
+ const epoch=++mailboxEntryEpoch;
+ if(data.email!==identity.email||data.provider!==identity.provider)throw new Error("登录邮箱已变化，请刷新核对。");
+ const expected=checkedUpgrade(data,identity);
+ let actual;
+ try{
+  actual=await api("/api/workspace",{mode:"same-origin",redirect:"error"});
+  checkedUpgrade(actual,identity,expected)
+ }catch(e){
+  throw new Error(e.status===401||e.status===403?"登录已验证，但浏览器未确认邮箱会话。请刷新后重试。":mailboxEntryError(e))
+ }
+ if(mailboxEntryEpoch!==epoch||logoutFlight)return;
+ workspaceAvailable=true;
+ if(!installWorkspace(actual,expected.members[0].id)||me!==identity.email)throw new Error("邮箱状态已变化，请刷新核对。");
+ allInbox=false;showDefaultMailbox()
 }
 async function beginMailbox(email,identity=null,available=false){
  const epoch=++mailboxEntryEpoch;
@@ -2554,8 +2582,8 @@ async function beginMailbox(email,identity=null,available=false){
    if(!matching||identity&&matching.provider!==identity.provider||!installWorkspace(w,matching.id)||me!==email)throw new Error("邮箱状态已变化。")
   }
   allInbox=false;showDefaultMailbox()
- }catch{
-  if(current())clearWorkspaceView("邮箱会话已变化。请刷新后核对账号，或重新登录。")
+ }catch(e){
+  if(current())clearWorkspaceView(mailboxEntryError(e),email)
  }
 }
 async function enterMailApp(){
@@ -2572,9 +2600,13 @@ async function enterMailApp(){
  }catch(e){loginView(e.status===401?"":e.message)}
 }
 async function logout(){
- ++mailboxEntryEpoch;
- try{await workspaceMutation("/api/logout",{});clearWorkspaceView()}
- catch(e){toast(e.message)}
+ if(logoutFlight)return logoutFlight;
+ const epoch=++mailboxEntryEpoch;
+ logoutFlight=(async()=>{
+  try{await workspaceMutation("/api/logout",{});if(mailboxEntryEpoch===epoch)clearWorkspaceView()}
+  catch(e){if(mailboxEntryEpoch===epoch)toast(e.message)}
+ })();
+ try{await logoutFlight}finally{logoutFlight=null}
 }
 
 /* ---------- shell ---------- */

@@ -740,11 +740,14 @@ def release_login(email_addr, failed=False):
         _active_logins.discard(email_addr)
 
 
-def accept_verified(email_addr, password, provider, admission=None):
+def accept_verified(email_addr, password, provider, admission=None, *, modern_login=None):
     # CAS at the persistence boundary in addition to the preflight binding check.
     # Old server builds never see foreign passwords or their sessions (safe rollback).
     with _db_lock, db() as c:
         c.execute("BEGIN IMMEDIATE")
+        if modern_login is not None:
+            if admission is not None:raise ValueError("conflicting login mode")
+            workspace.check_login_slot(c,modern_login[0])
         ali = c.execute("SELECT enc FROM credentials WHERE email=?", (email_addr,)).fetchone()
         other = c.execute("SELECT provider,enc FROM provider_credentials WHERE email=?", (email_addr,)).fetchone()
         if ((ali and other) or (ali and provider != providers.DEFAULT)
@@ -770,6 +773,8 @@ def accept_verified(email_addr, password, provider, admission=None):
         if admission is not None:
             workspace.admit(c,admission,email_addr,provider)
             return None
+        if modern_login is not None:
+            return workspace.create_verified_workspace(c,modern_login[0],email_addr,provider,modern_login[1])
         # Old office OAuth grants bind to the ciphertext; do not rewrite on unchanged login.
         token = secrets.token_urlsafe(32)
         args = (hashlib.sha256(token.encode()).hexdigest(), email_addr, time.time()+SESSION_DAYS*86400)
@@ -1007,10 +1012,22 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == '/api/login':
                 raw=workspace.auth_cookie(self)
-                if raw:
+                if "X-Webmail-Login" in self.headers:
+                    if not workspace.modern_login_request(sys.modules[__name__],self):
+                        return self.send_json(403,{"error":"workspace_login_rejected"})
+                    if len(workspace.cookie_values(self,workspace.COOKIE))>1:
+                        return self.send_json(409,{"error":"workspace_cookie_ambiguous"},{"Set-Cookie":workspace.CLEARED_COOKIE})
+                    # A single malformed/expired clear cookie is not an identity;
+                    # a new verified login can safely overwrite it.
                     with db() as c:
-                        if workspace.state(c,raw): return self.send_json(409,{'error':'active_workspace_use_add_or_logout'})
-                self.api_login()
+                        try:workspace.check_login_slot(c,raw)
+                        except workspace.ActiveWorkspace:return self.send_json(409,{"error":"active_workspace_use_add_or_logout"})
+                    self.api_login(modern_login=(raw or None,workspace.previous_legacy_cookie(self)))
+                else:
+                    if raw:
+                        with db() as c:
+                            if workspace.state(c,raw): return self.send_json(409,{'error':'active_workspace_use_add_or_logout'})
+                    self.api_login()
             elif path == '/api/workspace/start':
                 workspace.start(sys.modules[__name__],self)
             elif path == '/api/workspace/add':
@@ -1041,7 +1058,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(500, {'error': '邮件服务暂时不可用，请稍后重试'})
 
     # --- endpoints ---
-    def api_login(self, admission=None):
+    def api_login(self, admission=None, *, modern_login=None):
         if not self.is_https:
             self.close_connection = True
             return self.send_json(403, {"error": "请使用 HTTPS 登录"})
@@ -1085,11 +1102,13 @@ class Handler(BaseHTTPRequestHandler):
             if admission:
                 workspace.preflight_admission(sys.modules[__name__],admission,email_addr)
             verify_login(email_addr, password, pid)
-            token = accept_verified(email_addr, password, pid, admission)
+            token = accept_verified(email_addr, password, pid, admission, modern_login=modern_login) if modern_login is not None else accept_verified(email_addr, password, pid, admission)
             login_ok(key)
             with _boxes_lock:
                 _boxes.pop(email_addr, None)
             cache_del_prefix(email_addr + "|")
+        except workspace.ActiveWorkspace:
+            return self.send_json(409,{"error":"active_workspace_use_add_or_logout"})
         except workspace.WorkspaceLimit:
             return self.send_json(400,{"error":"workspace_full","member_limit":workspace.MAX_MEMBERS})
         except (ssl.SSLError, OSError, imaplib.IMAP4.abort, smtplib.SMTPServerDisconnected,
@@ -1110,6 +1129,8 @@ class Handler(BaseHTTPRequestHandler):
             release_login(email_addr, failed)
         if admission:
             return workspace.info(sys.modules[__name__], self, admission[0])
+        if modern_login is not None:
+            return workspace.verified_workspace_response(sys.modules[__name__],self,token,email_addr,pid)
         cookie = (f"wm_session={token}; Path=/; HttpOnly; SameSite=Lax; "
                   f"Max-Age={SESSION_DAYS * 86400}; Secure")
         self.send_json(200, {"ok": True, "email": email_addr, "provider": pid}, {"Set-Cookie": cookie})

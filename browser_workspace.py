@@ -31,9 +31,14 @@ snapshot_lock = threading.Lock()
 def digest(s): return hashlib.sha256(s.encode()).hexdigest()
 def rnd(): return secrets.token_urlsafe(32)
 def csrf(s): return digest("webmail/workspace-csrf/v1:" + s)
+def cookie_values(h,name):
+    return [part.strip().split("=",1)[1] for value in h.headers.get_all("Cookie",[]) for part in value.split(";") if part.strip().startswith(name+"=")]
 def auth_cookie(h):
-    vals = [part.strip().split("=", 1)[1] for value in h.headers.get_all("Cookie", []) for part in value.split(";") if part.strip().startswith(COOKIE + "=")]
+    vals=cookie_values(h,COOKIE)
     return vals[0] if len(vals)==1 and RX.fullmatch(vals[0]) else "" if vals else None
+def previous_legacy_cookie(h):
+    vals=cookie_values(h,"wm_session")
+    return vals[0] if len(vals)==1 and RX.fullmatch(vals[0]) else None
 
 def init(c):
     c.executescript("""
@@ -64,6 +69,56 @@ def info(a,h,raw,extra=None):
 
 def origin(a,h):
     return h.is_https and h.headers.get("Origin")=="https://"+a.DOMAIN and h.headers.get("Sec-Fetch-Site")!="cross-site"
+
+class ActiveWorkspace(ValueError): pass
+
+def modern_login_request(a,h):
+    """Opt-in only; validated browser origin, never a legacy/MCP exchange."""
+    return (h.is_https and h.headers.get_all("Origin",[])==["https://"+a.DOMAIN]
+            and h.headers.get_all("Sec-Fetch-Site",[]) in ([],["same-origin"])
+            and h.headers.get_all("X-Webmail-Login",[])==["workspace-v1"]
+            and not any(key in h.headers for key in ("X-Webmail-Member","X-Webmail-CSRF","X-Webmail-Upgrade")))
+
+def check_login_slot(c,prior):
+    if prior:
+        view=state(c,prior)
+        if view and view[1]:raise ActiveWorkspace("active workspace")
+
+def create_verified_workspace(c, prior, email, provider, previous_legacy):
+    """In existing credential acceptance transaction; no new legacy bearer."""
+    check_login_slot(c,prior)
+    ident=identity(c,email)
+    if not ident or ident[0]!=provider:raise ValueError("identity changed")
+    if prior:
+        # Delete only the specifically presented expired/empty workspace, never
+        # another valid account or a workspace not attached to this browser.
+        wid=digest(prior)
+        c.execute("DELETE FROM browser_members WHERE wid=?",(wid,))
+        c.execute("DELETE FROM browser_workspaces WHERE wid=?",(wid,))
+    now=time.time()
+    c.execute("DELETE FROM browser_members WHERE wid IN (SELECT wid FROM browser_workspaces WHERE expires<=?)",(now,))
+    c.execute("DELETE FROM browser_workspaces WHERE expires<=?",(now,))
+    if previous_legacy:
+        sid=digest(previous_legacy)
+        c.execute("DELETE FROM sessions WHERE token_hash=?",(sid,))
+        c.execute("DELETE FROM provider_sessions WHERE token_hash=?",(sid,))
+    raw=rnd();mid=rnd()
+    c.execute("INSERT INTO browser_workspaces VALUES(?,?,1)",(digest(raw),now+TTL))
+    c.execute("INSERT INTO browser_members VALUES(?,?,?,?,?)",(digest(raw),mid,email,*ident))
+    return raw
+
+def verified_workspace_response(a,h,raw,email,provider):
+    with a.db() as c:view=state(c,raw)
+    if (not view or view[0]!=1 or len(view[1])!=1
+            or view[1][0]["email"]!=email or view[1][0]["provider"]!=provider):
+        return h.send_json(409,{"error":"workspace_changed"})
+    m=view[1][0]
+    h.workspace_record=(raw,m["mid"],email,m["fingerprint"])
+    cookie=f"{COOKIE}={raw}; Path=/; HttpOnly; SameSite=Strict; Max-Age={TTL}; Secure"
+    return h.send_json(200,{"ok":True,"email":email,"provider":provider,"workspace_login":"workspace-v1",
+                            "version":1,"csrf":csrf(raw),"member_limit":MAX_MEMBERS,
+                            "members":[{"id":m["mid"],"email":email,"provider":provider}]},
+                       {"Set-Cookie":[cookie,CLEARED_LEGACY]})
 
 def mutation(a,h,raw):
     vals=h.headers.get_all("X-Webmail-CSRF",[])
