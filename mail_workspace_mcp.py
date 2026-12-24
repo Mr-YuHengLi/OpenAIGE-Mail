@@ -459,7 +459,7 @@ class WorkspaceAdapter:
         return (h.headers.get_all("Origin",[])==[origin] and
                 h.headers.get_all("Sec-Fetch-Site",[]) in ([],["same-origin"]))
 
-    def page(self,h,title,body,status=200,with_callback=False):
+    def page(self,h,title,body,status=200,with_callback=False,form_page=False):
         form="'self'"+(" "+self.redirect if with_callback else "")
         policy="default-src 'none'; style-src 'unsafe-inline'; form-action "+form+"; frame-ancestors 'none'; base-uri 'none'"
         h.send_bytes(status,"<!doctype html><html lang='zh-CN'><head><meta charset='UTF-8'>"
@@ -471,7 +471,7 @@ class WorkspaceAdapter:
             "padding:.6rem .9rem;margin:.55rem 0;border:0;border-radius:.6rem;text-decoration:none;font:inherit}"
             "button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #4a5edc;outline-offset:2px}</style>"
             "</head><body><main><h1>"+html.escape(title)+"</h1>"+body+"</main></body></html>",
-            "text/html; charset=utf-8",{"Content-Security-Policy":policy},"no-store")
+            "text/html; charset=utf-8",{"Content-Security-Policy":policy,**({"Referrer-Policy":"same-origin"} if form_page else {})},"no-store")
 
     def login_page(self,h,resume):
         # Strict workspace cookie might not accompany the initial cross-site
@@ -542,7 +542,7 @@ class WorkspaceAdapter:
             "<p>发信不靠聊天中的确认；每一封都须在 Webmail 核对发件人、收件人和正文。</p>")+
           '<form method="post" action="'+self.issuer_path+'/consent"><input type="hidden" name="nonce" value="'+nonce+'">'
           +"".join(groups)+'<button name="decision" value="allow">授权这些邮箱和权限</button> '
-          '<button name="decision" value="deny">取消</button></form>',with_callback=True)
+          '<button name="decision" value="deny">取消</button></form>',with_callback=True,form_page=True)
 
     def consent(self,h,q):
         nonce,decision=one(q,"nonce",""),one(q,"decision","")
@@ -729,7 +729,7 @@ class WorkspaceAdapter:
         return self.page(h,"管理"+label+"授权",
              "<p>这里只撤销"+label+"对此邮箱的权限。其他客户端的授权、同一工作区其他邮箱和原有办公邮箱插件均不受影响。</p>"+
              '<form method="post" action="'+self.issuer_path+'/disconnect"><input type="hidden" name="nonce" value="'+nonce+'">'
-             +("".join(parts) or "<p>没有有效的工作区 AI 授权。</p>")+'</form><p><a href="/">返回 Webmail</a></p>')
+             +("".join(parts) or "<p>没有有效的工作区 AI 授权。</p>")+'</form><p><a href="/">返回 Webmail</a></p>',form_page=True)
 
     def disconnect(self,h,q):
         fields(q,{"nonce","account_id"})
