@@ -53,10 +53,10 @@ class Mailbox:
         match = re.fullmatch(r"\(UID BODY\.PEEK\[([][A-Z0-9. ()-]+)\]<([0-9]+)\.([0-9]+)>\)", query)
         assert match, query
         section, offset, count = match[1], int(match[2]), int(match[3])
-        assert section == parts.HEADER_FIELDS or re.fullmatch(r"[1-9][0-9]*(?:\.[1-9][0-9]*)*", section)
+        assert section in (parts.HEADER_FIELDS_COMPAT,parts.HEADER_FIELDS_OPTIONAL) or re.fullmatch(r"[1-9][0-9]*(?:\.[1-9][0-9]*)*", section)
         assert 0 < count <= max(parts.CHUNK, parts.MAX_HEADERS + 1)
         self.calls.append((section, offset))
-        source = self.headers if section == parts.HEADER_FIELDS else self.values[section]
+        source = self.headers if section == parts.HEADER_FIELDS_COMPAT else b"\r\n" if section == parts.HEADER_FIELDS_OPTIONAL else self.values[section]
         if source is None:
             return "OK", [None]
         data = source[offset:offset + count]
@@ -85,7 +85,7 @@ class PartReads(unittest.TestCase):
         self.assertEqual([p["idx"] for p in result["attachments"]], [6, 7])
         self.assertEqual(result["attachments"][0]["cid"], "logo")
         self.assertEqual(result["attachments"][1]["size"], len(m.values["2"]))
-        self.assertEqual(m.calls, [("structure", 0), (parts.HEADER_FIELDS, 0), ("1.1.2", 0)])
+        self.assertEqual(m.calls, [("structure", 0), (parts.HEADER_FIELDS_COMPAT, 0), (parts.HEADER_FIELDS_OPTIONAL, 0), ("1.1.2", 0)])
 
     def test_single_attachment(self):
         m = nested()
@@ -118,7 +118,7 @@ class PartReads(unittest.TestCase):
                      tail + file(b"AAAA", b'"A \\"B\\".pdf"') + b' "mixed") UID 7)'])
         msg = parts.read_message(m, 7)
         self.assertEqual([a["filename"] for a in msg["attachments"]], [ident.decode(), 'A "B".pdf'])
-        self.assertEqual(m.calls, [("structure", 0), (parts.HEADER_FIELDS, 0)])
+        self.assertEqual(m.calls, [("structure", 0), (parts.HEADER_FIELDS_COMPAT, 0), (parts.HEADER_FIELDS_OPTIONAL, 0)])
 
     def test_extended_filename_and_mime_words(self):
         names = file(b"AAAA").replace(b'"FILENAME" "scan.pdf"',
@@ -179,7 +179,7 @@ class PartReads(unittest.TestCase):
         self.assertEqual(calls, [n for i in range(len(m.calls)) for n in (i, i + 1)] + [len(m.calls)])
 
     def test_revoke_before_or_after_any_fetch(self):
-        for boundary in range(4):
+        for boundary in range(5):
             m = nested()
             def check():
                 if len(m.calls) == boundary:
@@ -268,8 +268,10 @@ class ImapProtocol(unittest.TestCase):
                     if command == b"UID FETCH 7 (UID BODYSTRUCTURE)":
                         rsp = (b"* 42 FETCH (BODYSTRUCTURE (" + text(b"test") +
                                file(b"dGV4", b"{8}\r\ntest.pdf") + b' "mixed") UID 7)')
-                    elif command == b"UID FETCH 7 (UID BODY.PEEK[HEADER.FIELDS (FROM TO CC BCC REPLY-TO SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES)]<0.65537>)":
-                        rsp = b"* 42 FETCH (UID 7 BODY[HEADER.FIELDS (FROM TO CC BCC REPLY-TO SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES)]<0> {%d}\r\n%s)" % (len(HEADERS), HEADERS)
+                    elif command == b"UID FETCH 7 (UID BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE)]<0.65537>)":
+                        rsp = b"* 42 FETCH (UID 7 BODY[HEADER.FIELDS (FROM TO CC SUBJECT DATE)]<0> {%d}\r\n%s)" % (len(HEADERS), HEADERS)
+                    elif command == b"UID FETCH 7 (UID BODY.PEEK[HEADER.FIELDS (BCC REPLY-TO MESSAGE-ID IN-REPLY-TO REFERENCES)]<0.%d>)" % (65537-len(HEADERS)):
+                        rsp = b"* 42 FETCH (UID 7 BODY[HEADER.FIELDS (BCC REPLY-TO MESSAGE-ID IN-REPLY-TO REFERENCES)]<0> {2}\r\n\r\n)"
                     elif command == b"UID FETCH 7 (UID BODY.PEEK[1]<0.5>)":
                         rsp = b"* 42 FETCH (BODY[1]<0> {4}\r\ntest UID 7)"
                     elif command == b"UID FETCH 7 (UID BODY.PEEK[2]<0.5>)":
@@ -284,9 +286,9 @@ class ImapProtocol(unittest.TestCase):
         msg = parts.read_message(conn, 7)
         self.assertEqual(msg["text"], "test")
         self.assertEqual(msg["attachments"][0]["filename"], "test.pdf")
-        self.assertEqual(len(conn.commands), 3)
+        self.assertEqual(len(conn.commands), 4)
         self.assertEqual(parts.read_attachment(conn, 7, index=3), ("test.pdf", "application/pdf", b"tex"))
-        self.assertEqual(len(conn.commands), 5)
+        self.assertEqual(len(conn.commands), 6)
 
 
 if __name__ == "__main__":

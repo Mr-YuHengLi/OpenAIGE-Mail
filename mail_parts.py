@@ -5,13 +5,17 @@ The limits below apply to transfer-encoded octets, not decoded attachment sizes.
 """
 import base64
 import binascii
+import imaplib
 from dataclasses import dataclass
 from email.header import decode_header
 from email.parser import BytesHeaderParser
 from email.policy import default
 import quopri
 import re
+import sys
+import threading
 from urllib.parse import unquote_to_bytes
+import mail_reply_headers
 
 
 MAX_STRUCTURE = 256 * 1024
@@ -23,6 +27,13 @@ CHUNK = 1024 * 1024
 MAX_PARTS = 512
 MAX_DEPTH = 24
 HEADER_FIELDS = "HEADER.FIELDS (FROM TO CC BCC REPLY-TO SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES)"
+HEADER_FIELDS_COMPAT = "HEADER.FIELDS (FROM TO CC SUBJECT DATE)"
+HEADER_FIELDS_OPTIONAL = "HEADER.FIELDS (BCC REPLY-TO MESSAGE-ID IN-REPLY-TO REFERENCES)"
+_BASE_NAMES = (b"FROM", b"TO", b"CC", b"SUBJECT", b"DATE")
+_OPTIONAL_NAMES = (b"BCC", b"REPLY-TO", b"MESSAGE-ID", b"IN-REPLY-TO", b"REFERENCES")
+_KNOWN_HEADER_NAMES = _BASE_NAMES + _OPTIONAL_NAMES
+_HEADER_DIAG_LOCK = threading.Lock()
+_HEADER_DIAG_SEEN = set()
 INLINE_IMAGES = {"image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/avif"}
 _ENCODINGS = {"base64", "quoted-printable", "7bit", "8bit", "binary"}
 _SECTION = re.compile(rb"BODY\[[^\]\r\n]*\](?:<[0-9]{1,10}>)?", re.I)
@@ -42,6 +53,17 @@ class MailPartError(ValueError):
 
 class MailPartLimit(MailPartError):
     """The requested operation exceeds a read budget."""
+
+
+class MailPartUnsupported(MailPartError):
+    """A recognized, narrowly recoverable alternate response; no bytes accepted."""
+
+
+class MailPartHeaderSubset(MailPartUnsupported):
+    """An exact mandatory-field subset may be explicitly requested once."""
+    def __init__(self, names):
+        super().__init__("header response subset")
+        self.names = names  # only static, validated field tokens
 
 
 def _require(ok):
@@ -150,7 +172,72 @@ def _canonical_fetch_key(value):
     return b"BODY[HEADER.FIELDS (" + b" ".join(sorted(fields)) + b")]" + (match.group(2) or b"")
 
 
-def _fetch(conn, uid, guard, section=None, offset=0, count=0):
+def _header_phase(section):
+    if section == HEADER_FIELDS_COMPAT:
+        return "base"
+    if section == HEADER_FIELDS_OPTIONAL:
+        return "optional"
+    if section == HEADER_FIELDS:
+        return "expanded"
+    if section is not None and section.startswith("HEADER.FIELDS ("):
+        return "subset"
+    return ""
+
+
+def _diagnose_header_key(phase, raw, reason):
+    """Emit a bounded shape-only diagnostic, never the wire or header values."""
+    if not phase:
+        return
+    key = b" ".join(raw.upper().split()) if isinstance(raw, bytes) else b""
+    shape = _HEADER_FIELDS_KEY.fullmatch(key)
+    mask = field_count = unknown = duplicate = 0
+    origin = "invalid"
+    if shape:
+        raw_names = shape.group(1).split()
+        names = [x[1:-1] if x.startswith(b'"') and x.endswith(b'"') else x for x in raw_names]
+        field_count = len(names)
+        duplicate = int(len(set(names)) != field_count)
+        for i, known in enumerate(_KNOWN_HEADER_NAMES):
+            if known in names:
+                mask |= 1 << i
+        unknown = int(any(x not in _KNOWN_HEADER_NAMES for x in names))
+        origin = "absent" if shape.group(2) is None else "zero" if shape.group(2) == b"<0>" else "other"
+    stamp = (phase, reason, int(key.startswith(b"BODY[HEADER")), origin,
+             field_count, mask, unknown, duplicate)
+    # At most 128 distinct diagnostic shapes per process. No timestamps/UIDs
+    # or values under application control are included in the log message.
+    with _HEADER_DIAG_LOCK:
+        if stamp in _HEADER_DIAG_SEEN or len(_HEADER_DIAG_SEEN) >= 128:
+            return
+        _HEADER_DIAG_SEEN.add(stamp)
+    sys.stderr.write("mail_header_shape phase=%s reason=%s body_header=%d origin=%s fields=%d known_mask=%03x unknown_field=%d duplicate_field=%d\n" % stamp)
+
+
+def _legacy_subset(key):
+    match = _HEADER_FIELDS_KEY.fullmatch(key)
+    if not match or match.group(2) not in (None, b"<0>"):
+        return None
+    fields = set(match.group(1).split())
+    if fields and fields < set(_BASE_NAMES):
+        return tuple(field for field in _BASE_NAMES if field in fields)
+    return None
+
+
+def _header_metadata(name, value):
+    """Discard only well-typed fixed unsolicited metadata on header reads."""
+    if not isinstance(value, bytes):
+        return False
+    if name == b"RFC822.SIZE":
+        return re.fullmatch(rb"[0-9]{1,12}",value) is not None
+    if name == b"INTERNALDATE":
+        return re.fullmatch(
+            rb"(?: [1-9]|0[1-9]|[12][0-9]|3[01])-(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)-[0-9]{4} "
+            rb"(?:[01][0-9]|2[0-3]):[0-5][0-9]:(?:[0-5][0-9]|60) [+-](?:[01][0-9]|2[0-3])[0-5][0-9]",
+            value, re.I) is not None
+    return False
+
+
+def _fetch(conn, uid, guard, section=None, offset=0, count=0, compat=None, legacy_subset=False):
     if section is None:
         spec, keys, budget = "BODYSTRUCTURE", {b"BODYSTRUCTURE"}, MAX_STRUCTURE
     else:
@@ -161,36 +248,84 @@ def _fetch(conn, uid, guard, section=None, offset=0, count=0):
             keys.add(base.encode("ascii"))
         budget = count + 8192
     keys = {_canonical_fetch_key(value) for value in keys}
+    phase = _header_phase(section)
+    if legacy_subset:
+        _require(section == HEADER_FIELDS_COMPAT and offset == 0)
+    alternate = set()
+    subsets = {}
+    if compat is not None:
+        # Only the two explicit read-only compatibility requests may be retried.
+        _require(offset == 0 and ((section == HEADER_FIELDS and compat == HEADER_FIELDS_COMPAT) or
+                                 (section == "1" and compat == "TEXT")))
+        alternate = {_canonical_fetch_key(f"BODY[{compat}]{origin}".encode("ascii"))
+                     for origin in ("<0>", "")}
     _guard(guard)
     try:
-        status, data = conn.uid("FETCH", uid, "(UID " + spec + ")")
+        try:
+            status, data = conn.uid("FETCH", uid, "(UID " + spec + ")")
+        except imaplib.IMAP4.error as exc:
+            # imaplib raises on a tagged BAD. Do not retry abort/auth/network errors.
+            if alternate and type(exc) is imaplib.IMAP4.error and str(exc).startswith("UID command error: BAD "):
+                raise MailPartUnsupported("read command not supported") from None
+            raise
     finally:
         _guard(guard)
+    if alternate and status in ("BAD", "NO"):
+        raise MailPartUnsupported("read command not supported")
     _require(status == "OK" and isinstance(data, (list, tuple)))
     rows = _parse(data, budget)
     found = False
+    used_alternate = False
+    matched_subset = None
     result = None
     for i in range(0, len(rows), 2):
         seq, fields = rows[i:i + 2]
         _require(isinstance(seq, bytes) and seq.isdigit() and isinstance(fields, list) and not len(fields) % 2)
         record = {}
         for j in range(0, len(fields), 2):
-            name = fields[j]
-            _require(isinstance(name, bytes))
-            name = _canonical_fetch_key(name)
-            _require(name not in record and (name in keys or name in (b"UID", b"FLAGS", b"MODSEQ")))
-            record[name] = fields[j + 1]
-        targets = keys.intersection(record)
+            raw_name = fields[j]
+            value = fields[j + 1]
+            _require(isinstance(raw_name, bytes))
+            try:
+                name = _canonical_fetch_key(raw_name)
+            except MailPartError:
+                _diagnose_header_key(phase, raw_name, "malformed_key")
+                raise
+            if name in record:
+                _diagnose_header_key(phase, raw_name, "duplicate_key")
+                raise MailPartError("duplicate FETCH key")
+            if name not in keys and name not in alternate and name not in (b"UID", b"FLAGS", b"MODSEQ"):
+                subset = _legacy_subset(name) if legacy_subset else None
+                if subset:
+                    subsets[name] = subset
+                    _diagnose_header_key(phase, raw_name, "known_subset")
+                elif not (phase and _header_metadata(name, value)):
+                    _diagnose_header_key(phase, raw_name, "unknown_key")
+                    raise MailPartError("invalid FETCH key")
+            record[name] = value
+        targets = (keys | alternate | subsets.keys()).intersection(record)
         if not targets:  # unsolicited flag updates never supply the requested data
             _require(b"FLAGS" in record or b"MODSEQ" in record)
             continue
         _require(len(targets) == 1 and not found and record.get(b"UID") == uid.encode("ascii"))
         found = True
-        result = record[targets.pop()]
+        target = targets.pop()
+        used_alternate = target in alternate
+        matched_subset = subsets.get(target)
+        result = record[target]
     if result is not None:
         _require(isinstance(result, list if section is None else bytes))
         if section is not None and len(result) > count:
             raise MailPartLimit("provider exceeded requested range")
+    if matched_subset is not None:
+        _require(isinstance(result, bytes))
+        # All rows, target uniqueness, exact UID, origin and literal bounds
+        # have already been checked. Never consume an unexpected subset.
+        raise MailPartHeaderSubset(matched_subset)
+    if used_alternate:
+        # Even a well-formed alternate response is not consumed. Obtain it by
+        # an explicit fresh request for exactly that UID, section and range.
+        raise MailPartUnsupported("alternate read section")
     return result
 
 
@@ -346,7 +481,7 @@ def _rank(part):
     return (part.size <= MAX_BODY and part.encoding in _ENCODINGS, part.size > 0, part.ctype == "text/html")
 
 
-def _payload(conn, uid, part, limit, guard):
+def _payload(conn, uid, part, limit, guard, *, section=None, compat=None):
     if part.size > limit:
         raise MailPartLimit("MIME part too large")
     if part.encoding not in _ENCODINGS:
@@ -355,7 +490,8 @@ def _payload(conn, uid, part, limit, guard):
     while len(raw) < part.size:
         # Request one extra octet on the last range to detect understated sizes.
         count = min(CHUNK, part.size - len(raw) + 1)
-        chunk = _fetch(conn, uid, guard, part.path, len(raw), count)
+        chunk = _fetch(conn, uid, guard, section or part.path, len(raw), count,
+                       compat=compat if not raw else None)
         if chunk is None:
             return None
         _require(len(chunk) == min(count, part.size - len(raw)))
@@ -370,8 +506,78 @@ def _payload(conn, uid, part, limit, guard):
     return bytes(raw)
 
 
+def _header_message(raw, names):
+    # Preserve raw/folded values and permit ordinary malformed *values* to be
+    # handled by existing email header helpers; do not trust names outside the
+    # exact requested set, malformed blocks or bytes after the header section.
+    parsed = BytesHeaderParser(policy=default).parsebytes(raw)
+    allowed = {name.decode("ascii") for name in names}
+    clean = BytesHeaderParser(policy=default).parsebytes(b"\r\n")
+    terminated = raw in (b"\r\n", b"\n") or raw.endswith((b"\r\n\r\n", b"\n\n"))
+    valid = terminated and not parsed.defects and not parsed.get_payload()
+    for key, value in parsed.raw_items():
+        if key.upper() in allowed:
+            clean.set_raw(key, value)
+        else:
+            valid = False
+    return clean, valid
+
+
+def _read_headers(M, uid, guard):
+    base_incomplete = False
+    names = _BASE_NAMES
+    try:
+        raw = _fetch(M, uid, guard, HEADER_FIELDS_COMPAT, 0, MAX_HEADERS + 1,
+                     legacy_subset=True)
+    except MailPartHeaderSubset as exc:
+        # Only static known names from a response whose UID, singleton target,
+        # origin and range were already verified. Re-request EXACTLY once.
+        names = exc.names
+        _require(names and set(names) < set(_BASE_NAMES))
+        section = "HEADER.FIELDS (" + b" ".join(names).decode("ascii") + ")"
+        raw = _fetch(M, uid, guard, section, 0, MAX_HEADERS + 1)
+        base_incomplete = True
+    if raw is None:
+        return None
+    if len(raw) > MAX_HEADERS:
+        raise MailPartLimit("headers too large")
+    headers, valid = _header_message(raw, names)
+    base_incomplete = base_incomplete or not valid
+    # Keep both header reads within the original aggregate budget. If the
+    # mandatory read wasn't complete, supplemental data cannot restore it.
+    remaining = MAX_HEADERS - len(raw)
+    if base_incomplete or remaining <= 0:
+        return headers, True
+    try:
+        optional = _fetch(M, uid, guard, HEADER_FIELDS_OPTIONAL, 0, remaining + 1)
+    except MailPartError:
+        # The entire optional response has been rejected; no unverified bytes
+        # or recipient/thread metadata are used. Continue the separately
+        # validated mandatory read. Guard/network exceptions are NOT swallowed.
+        _guard(guard)
+        return headers, True
+    except imaplib.IMAP4.error as exc:
+        if type(exc) is imaplib.IMAP4.error and str(exc).startswith("UID command error: BAD "):
+            _guard(guard)
+            return headers, True
+        raise
+    if optional is None or len(optional) > remaining:
+        return headers, True
+    supplement, valid = _header_message(optional, _OPTIONAL_NAMES)
+    if not valid:
+        return headers, True
+    # An explicitly supplied but unusable Reply-To is not the same as an
+    # absent Reply-To. Never let a UI infer the From address in this case.
+    if (any(key.lower() == "reply-to" for key, _ in supplement.raw_items())
+            and not mail_reply_headers.addresses(supplement, "Reply-To")):
+        return headers, True
+    for key, value in supplement.raw_items():
+        headers.set_raw(key, value)
+    return headers, False
+
+
 def read_message(M, uid, guard=None):
-    """Fetch a header subset, one preferred text section, and attachment metadata."""
+    """Fetch verified mandatory headers, independent optional metadata, and one body."""
     uid = _uid(uid)
     structure = _fetch(M, uid, guard)
     if structure is None:
@@ -379,15 +585,21 @@ def read_message(M, uid, guard=None):
     body, files = _plan(structure)
     if body and body.size > MAX_BODY:
         raise MailPartLimit("message body too large")
-    raw_headers = _fetch(M, uid, guard, HEADER_FIELDS, 0, MAX_HEADERS + 1)
-    if raw_headers is None:
+    got = _read_headers(M, uid, guard)
+    if got is None:
         return None
-    if len(raw_headers) > MAX_HEADERS:
-        raise MailPartLimit("headers too large")
-    result = {"headers": BytesHeaderParser(policy=default).parsebytes(raw_headers),
-              "text": "", "html": "", "attachments": [p.metadata() for p in files]}
+    headers, incomplete = got
+    result = {"headers": headers, "text": "", "html": "", "attachments": [p.metadata() for p in files],
+              "reply_headers_incomplete": incomplete}
     if body:
-        raw = _payload(M, uid, body, MAX_BODY, guard)
+        single_root = not isinstance(structure[0], list) and body.path == "1" and body.idx == 1
+        try:
+            raw = _payload(M, uid, body, MAX_BODY, guard, compat="TEXT" if single_root else None)
+        except MailPartUnsupported:
+            if not single_root:
+                raise
+            raw = _payload(M, uid, body, MAX_BODY, guard, section="TEXT")
+            result["body_compatibility"] = True
         if raw is None:
             return None
         result["html" if body.ctype == "text/html" else "text"] = _decode(raw, body.charset)

@@ -397,7 +397,8 @@ def get_message(box, key, uid, peek=False):
         typ, _ = conn.select(qname(folders[key]), readonly=readonly)
         if typ != "OK": return None
         part = mail_parts.read_message(conn, uid, guard=getattr(box, "guard", None))
-        if part is not None and key=="drafts" and isinstance(box,workspace.ScopedMailbox):
+        if (part is not None and key=="drafts" and isinstance(box,workspace.ScopedMailbox)
+                and not part.get("reply_headers_incomplete") and not part.get("body_compatibility")):
             part["editable_draft"]=mail_drafts.read(box,conn,folders,uid,part)
         if part is not None and _local_translation.enabled and isinstance(box, workspace.ScopedMailbox):
             box.local_translation_wire = folders[key]
@@ -408,13 +409,17 @@ def get_message(box, key, uid, peek=False):
     if part is None: return None
     msg=part["headers"]
     reply_fields=mail_reply_headers.read_fields(msg,False)
+    if part.get("reply_headers_incomplete"):
+        # No inferred Reply-To or thread ID in an incomplete header snapshot.
+        reply_fields.update(replyToAddresses=[], messageId="", inReplyTo="", references=[])
     if key=="drafts":reply_fields.pop("bcc",None)
     return {"uid":uid,"folder":key,"from":addr_str(str(msg.get("From",""))),
             "to":addr_str(str(msg.get("To",""))),"cc":addr_str(str(msg.get("Cc",""))),
             "subject":decode_hdr(str(msg.get("Subject",""))) or "(无主题)",
             "date":parse_date(str(msg.get("Date",""))),"text":part["text"],
             "html":sanitize_html(part["html"],key,uid) if part["html"] else "",
-            "attachments":part["attachments"], **reply_fields, **part.get("editable_draft",{})}
+            "attachments":part["attachments"], "reply_headers_incomplete":part.get("reply_headers_incomplete",False),
+            **reply_fields, **part.get("editable_draft",{})}
 
 _attachment_slots=threading.BoundedSemaphore(2)
 class AttachmentBusy(ValueError): pass
@@ -977,6 +982,11 @@ class Handler(BaseHTTPRequestHandler):
             pass
         except AttachmentBusy:
             self.send_json(429,{'error':'attachment_busy'},{'Retry-After':'2'})
+        except workspace.MessageIndexChanged:
+            if path == '/api/message':
+                self.send_json(409, {'error': 'message_index_changed'})
+            else:
+                self.send_json(400, {'error': '请求格式错误'})
         except (ValueError, TypeError, KeyError):
             self.send_json(400, {'error': '请求格式错误'})
         except Exception:
@@ -1181,7 +1191,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {'error': 'bad request'})
         if isinstance(box, workspace.ScopedMailbox): box.expect(key, qs.get('uid_validity',[None])[0])
         peek = key not in FOLDER_KEYS or qs.get('peek', ['0'])[0] == '1'
-        ck = f'{email_addr}|msgv4|{key}|{uid}'
+        ck = f'{email_addr}|msgv6|{key}|{uid}'
         cached, _ts = (None, 0) if isinstance(box, workspace.ScopedMailbox) else cache_get(ck)
         if cached:
             if not peek:
@@ -1491,7 +1501,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {'error': 'bad action'})
         cache_del_prefix(f'{email_addr}|list|')
         for u in uids:
-            cache_del_prefix(f'{email_addr}|msgv4|{key}|{u}')
+            cache_del_prefix(f'{email_addr}|msgv6|{key}|{u}')
         self.send_json(200, {'ok': True})
 
     def api_translate(self):

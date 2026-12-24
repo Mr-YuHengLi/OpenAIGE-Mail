@@ -39,11 +39,14 @@ class ReadWire:
         match = re.fullmatch(r"\(UID BODY\.PEEK\[(.+)\]<([0-9]+)\.([0-9]+)>\)", query)
         assert match, query
         section, offset, count = match[1], int(match[2]), int(match[3])
-        if section == mail_parts.HEADER_FIELDS:
+        if section == mail_parts.HEADER_FIELDS_COMPAT:
             payload = (b"From: Synthetic <sender@example.invalid>\r\n"
-                       b"To: reader@example.invalid\r\nSubject: Read regression\r\n"
-                       b"Message-ID: " + self.message_id + b"\r\n\r\n")
-            section = f"HEADER.FIELDS ({self.fields})"
+                       b"To: reader@example.invalid\r\nSubject: Read regression\r\n\r\n")
+            section = getattr(self,"base_response","HEADER.FIELDS (CC DATE FROM SUBJECT TO)")
+        elif section == mail_parts.HEADER_FIELDS_OPTIONAL:
+            payload = b"Message-ID: " + self.message_id + b"\r\n\r\n"
+            optional = {"BCC","IN-REPLY-TO","MESSAGE-ID","REFERENCES","REPLY-TO"}
+            section = "HEADER.FIELDS (" + " ".join(x for x in self.fields.split() if x in optional) + ")"
         else:
             assert section == "1", section
             payload = BODY
@@ -122,10 +125,19 @@ class Read400HTTP(unittest.TestCase):
         self.assertEqual(result["text"], BODY.decode())
         self.assertEqual(result["messageId"], "<valid@example.invalid>")
 
-    def test_missing_requested_field_still_rejected(self):
-        status, result = self.request_message(ReadBox(fields=ORDERED.replace("BCC ", "")))
+    def test_unexpected_mandatory_field_still_rejected(self):
+        box=ReadBox()
+        box.wire.base_response="HEADER.FIELDS (FROM TO CC SUBJECT DATE X-UNEXPECTED)"
+        status, result = self.request_message(box)
         self.assertEqual(status, 400)
         self.assertNotIn("text", result)
+
+    def test_missing_optional_field_degrades_only_reply(self):
+        status, result = self.request_message(ReadBox(fields=ORDERED.replace("BCC ", "")))
+        self.assertEqual(status, 200)
+        self.assertEqual(result["text"], BODY.decode())
+        self.assertTrue(result["reply_headers_incomplete"])
+        self.assertEqual(result["messageId"], "")
 
 
 if __name__ == "__main__":

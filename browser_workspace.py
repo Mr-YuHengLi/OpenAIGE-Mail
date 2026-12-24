@@ -503,6 +503,10 @@ def inbox_page(h,items,partial,page,version,snapshot_id):
         "pages":max(1,(total+PAGE-1)//PAGE),"has_more":offset+PAGE<total,"partial":sorted(partial),
         "recent_per_account":RECENT,"version":version,"snapshot_id":snapshot_id})
 
+class MessageIndexChanged(ValueError):
+    """An authenticated mailbox returned a different, valid UIDVALIDITY."""
+
+
 class ScopedMailbox:
     def __init__(self,a,h,box,record):
         self.a,self.h,self.box,self.record=a,h,box,record
@@ -531,8 +535,11 @@ class ScopedMailbox:
                     if self.selected_name is None or self.selected_validity is None:
                         return
                     _,raw=conn.response("UIDVALIDITY")
-                    if raw and raw[0] is not None and int(raw[0])!=self.selected_validity:
-                        raise ValueError("stale mailbox UID")
+                    if raw and raw[0] is not None:
+                        observed=int(raw[0])
+                        if not 1<=observed<=4294967295: raise ValueError("invalid UID validity")
+                        if observed!=self.selected_validity:
+                            raise MessageIndexChanged("stale mailbox UID")
                 def select(self,name,readonly=False):
                     status,data=conn.select(name,readonly=readonly)
                     if status!="OK":raise ValueError("mailbox cannot be selected")
@@ -540,9 +547,11 @@ class ScopedMailbox:
                     _,raw=conn.response("UIDVALIDITY")
                     if not raw or raw[0] is None:raise ValueError("missing UID validity")
                     self.selected_validity=int(raw[0])
+                    if not 1<=self.selected_validity<=4294967295: raise ValueError("invalid UID validity")
                     if outer.expected is None or name==outer.a.qname(folders[outer.expected[0]]):
                         outer.validity=self.selected_validity
-                        if outer.expected and outer.validity!=outer.expected[1]:raise ValueError("stale mailbox UID")
+                        if outer.expected and outer.validity!=outer.expected[1]:
+                            raise MessageIndexChanged("stale mailbox UID")
                     return status,data
                 def uid(self,*args):
                     outer.guard()

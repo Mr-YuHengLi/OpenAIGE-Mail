@@ -1489,6 +1489,7 @@ html,body{max-width:100%;overscroll-behavior:none}
 #draftStatus{display:block;color:var(--oa-meta);font-size:11px;line-height:1.3;font-weight:500;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #draftStatus:empty,#draftWarning[hidden]{display:none}
 #draftWarning{margin:0;padding:6px 16px;background:rgba(218,136,20,.1);color:var(--oa-ink);font-size:12px;line-height:1.45;overflow:auto;max-height:5.6em;flex-shrink:0}
+.reader-safety-note{font-size:13px;line-height:1.45;color:var(--oa-meta,#64748b);margin:0 0 14px;overflow-wrap:anywhere}
 </style></head><body>
 <div id="app"></div>
 <script>
@@ -2895,14 +2896,15 @@ function openMoreMail(button){
   const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeMoreMail()
  })
 }
-function primaryReaderCommand(ref){
+function primaryReaderCommand(ref,m=cur){
  const btn=(label,icon,call,title=label)=>`<button type="button" class="act-btn${icon==="trash"?" is-delete":""}" onclick="${call}" aria-label="${title}" title="${title}">${ic(icon)}<span>${label}</span></button>`;
  if(allInbox)return btn("在所属邮箱打开","inbox","openInOwner()");
  if(!fixedFolderKey(ref.folder))return '<span class="folder-readonly-note">仅查看，不更改邮件状态</span>';
- if(ref.folder==="drafts")return btn("删除草稿","trash","actOnOpen('delete_draft')")+btn("编辑草稿","draft","editDraft()");
+ if(ref.folder==="drafts")return btn("删除草稿","trash","actOnOpen('delete_draft')")+(draftEditorRefs(m,ref)!==null?btn("编辑草稿","draft","editDraft()"):"");
  const removal=ref.folder==="trash"?btn("彻底删除","trash","actOnOpen('delete')"):btn("删除","trash","actOnOpen('trash')","移到回收站");
  const restore=ref.folder==="trash"?btn("恢复","restore","actOnOpen('restore')","恢复邮件"):"";
- return removal+btn("未读","unread","actOnOpen('unread')","标为未读")+btn("回复","reply","reply()")+btn("回复全部","reply","reply(true)")+btn("转发","forward","forward()")+restore
+ const replies=m?.reply_headers_incomplete===true?"":btn("回复","reply","reply()")+btn("回复全部","reply","reply(true)");
+ return removal+btn("未读","unread","actOnOpen('unread')","标为未读")+replies+btn("转发","forward","forward()")+restore
 }
 
 /* ---------- list and stable message identity ---------- */
@@ -3162,9 +3164,17 @@ async function openMsg(ref,trackHistory=true){
   const m=await scopedMailApi(mailUrl("/api/message",ref,peek?{peek:"1"}:{}),{},ref.member);
   if(!active())return;
   if(m.member_id!=null&&m.member_id!==ref.member||cleanUid(m.uid)!==ref.uid||m.uid_validity!=null&&cleanUid(m.uid_validity)!==ref.validity)
-   throw new Error("邮件已变化，请返回列表刷新。");
+   throw Object.assign(new Error("邮件索引已变化，请返回列表刷新。"),{code:"message_index_changed"});
   cur=m;renderDetail(m,ref);if(!peek)listView()
  }catch(e){if(!active())return;
+  if(e.code==="message_index_changed"){
+   closeMoreMail(false);closeDetail(true);setMailSelection(false,false);
+   combinedSnapshot="";folderSnapshot=null;pendingPageScroll=null;page=1;
+   mailPageMemo.delete(listMemoKey());rowRefs.clear();
+   const rows=$("#rows");if(rows){rows.innerHTML=skeleton();rows.scrollTop=0}
+   phoneState("list","replace");toast("邮件索引已更新，请从刷新后的列表重新选择。");
+   $("#folderTitle")?.focus({preventScroll:true});listView(true);return
+  }
   scroll.innerHTML=`<div class="empty">${ic("mail")}<p>${esc(e.message)}</p><button type="button" class="chip-btn" data-retry-open>重新打开</button></div>`;
   scroll.querySelector("[data-retry-open]").onclick=()=>openMsg(ref)
  }
@@ -3654,7 +3664,7 @@ function renderDetail(m,ref){
  const{name,email}=parseAddr(m.from);
  const atts=(Array.isArray(m.attachments)?m.attachments:[]).filter(a=>a&&!a.cid&&Number.isSafeInteger(Number(a.idx))&&Number(a.idx)>=0);
  const owner=memberAccount(ref.member)?.email||"";
- const primary=primaryReaderCommand(ref),actions=$("#phoneReadActions");
+ const primary=primaryReaderCommand(ref,m),actions=$("#phoneReadActions");
  if(actions){actions.innerHTML=primary?`<div class="actions">${primary}</div>`:"";actions.hidden=!primary}
  $("#detailScroll").innerHTML=`<article class="detail">
   <h1>${esc(m.subject)}</h1>
@@ -3664,6 +3674,7 @@ function renderDetail(m,ref){
     ${owner?`<div class="mail-owner">所属邮箱：${esc(owner)}</div>`:""}</div>
    <div class="when" title="${esc(fmtFull(m.date))}">${esc(fmtFull(m.date).replace(new Date().getFullYear()+"年",""))}</div></div>
 
+  ${ref.folder==="drafts"&&draftEditorRefs(m,ref)===null?'<p class="reader-safety-note" role="status">草稿格式或版本暂无法核实，请在原邮箱编辑；原稿已保留。</p>':m.reply_headers_incomplete===true?'<p class="reader-safety-note" role="status">该邮件的回复地址暂无法核实。</p>':""}
   <div id="mbody" role="region" aria-label="邮件原文" tabindex="-1"></div>
   ${atts.length?`<div class="attachs" id="openMailAttachments">${atts.map(a=>`
    <a class="attach" href="${esc(mailUrl("/api/attachment",ref,{idx:String(Number(a.idx))},true))}">${ic("file")}
@@ -3988,6 +3999,7 @@ function originalQuoteText(m){
 function quote(m){return `\n\n----- 原邮件 -----\n发件人：${m.from}\n日期：${m.date}\n主题：${m.subject}\n\n${originalQuoteText(m)}`}
 function reply(all=false){
  if(!cur||!curRef||allInbox||!fixedFolderKey(curRef.folder))return;
+ if(cur.reply_headers_incomplete===true){toast("该邮件的回复地址暂无法核实。");return}
  const s=String(cur.subject||""),own=new Set([me,memberAccount(curRef.member)?.email].filter(Boolean).map(x=>x.toLowerCase()));
  const seen=new Set(own);
  function take(values){return (values||[]).filter(a=>{if(seen.has(a.toLowerCase()))return false;seen.add(a.toLowerCase());return true})}
@@ -4004,14 +4016,20 @@ function reply(all=false){
 function forward(){if(!cur||!curRef||allInbox||!fixedFolderKey(curRef.folder))return;const s=String(cur.subject||"");
  const originalAttachmentCount=(cur.attachments||[]).length;
  compose({subject:/^fwd:/i.test(s)?s:"Fwd: "+s,body:quote(cur),origin:curRef,originalAttachmentCount})}
+// A draft edit button and its handler must share the exact same receipt/attachment guard.
+function draftEditorRefs(m,ref){
+ if(!m||!ref||ref.folder!=="drafts"||m.html||m.reply_headers_incomplete===true||!mailWorkspace||
+    m.member_id!==ref.member||!memberAccount(ref.member)||!cleanUid(ref.validity)||m.uid_validity!==ref.validity||
+    cleanUid(m.uid)!==ref.uid||m.uid!==ref.uid||typeof m.draft_ref!=="string"||!(/^[0-9a-f]{64}$/).test(m.draft_ref)||
+    typeof m.save_id!=="string"||!(/^[0-9a-f]{32}$/).test(m.save_id)||
+    !Number.isSafeInteger(m.revision)||m.revision<0||m.revision>0xffffffff)return null;
+ const refs=parseDraftAttachmentRefs(m.attachmentRefs??[]),files=m.attachments;
+ if(!refs||!Array.isArray(files)||refs.length!==files.length||refs.some((a,i)=>!sameDraftAttachmentMeta(a,files[i])))return null;
+ return refs
+}
 function editDraft(){if(!cur||!curRef||allInbox||curRef.folder!=="drafts")return;
- if(cur.html){toast("富文本草稿请在原邮箱编辑，原稿已保留。");return}
- if(!cur.draft_ref||cur.member_id!==curRef.member||cur.uid_validity!==curRef.validity||
-    cleanUid(cur.uid)!==curRef.uid||!cur.save_id){toast("未核实草稿版本或格式，请刷新或在原邮箱编辑。");return}
- const refs=parseDraftAttachmentRefs(cur.attachmentRefs??[]),files=cur.attachments;
- if(!refs||!Array.isArray(files)||refs.length!==files.length||refs.some((a,i)=>!sameDraftAttachmentMeta(a,files[i]))){
-  toast("未核实原草稿的完整附件清单，请刷新或在原邮箱编辑，原稿已保留。");return
- }
+ const refs=draftEditorRefs(cur,curRef);
+ if(refs===null){toast("未核实草稿版本、格式或附件清单，请刷新或在原邮箱编辑；原稿已保留。");return}
  compose({to:cur.toAddresses?.join(", ")||cur.to,cc:cur.ccAddresses?.join(", ")||cur.cc,bcc:cur.bcc||"",subject:cur.subject==="(无主题)"||cur.subject==="（无主题）"?"":cur.subject,body:originalQuoteText(cur),draftUid:curRef.uid,origin:curRef,inReplyTo:cur.inReplyTo||"",references:cur.inReplyTo?cur.references||[]:[],attachmentRefs:refs})}
 
 /* ---------- compose ---------- */
