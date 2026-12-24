@@ -1485,6 +1485,10 @@ html,body{max-width:100%;overscroll-behavior:none}
 @media(max-width:899px) and (any-pointer:coarse){
  .row:has(>.sel-btn)>.row-open{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 }
+#composeTitle{min-width:0}
+#draftStatus{display:block;color:var(--oa-meta);font-size:11px;line-height:1.3;font-weight:500;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#draftStatus:empty,#draftWarning[hidden]{display:none}
+#draftWarning{margin:0;padding:6px 16px;background:rgba(218,136,20,.1);color:var(--oa-ink);font-size:12px;line-height:1.45;overflow:auto;max-height:5.6em;flex-shrink:0}
 </style></head><body>
 <div id="app"></div>
 <script>
@@ -2076,7 +2080,7 @@ window.visualViewport?.addEventListener("resize",refreshAccountViewport,{passive
 window.visualViewport?.addEventListener("scroll",refreshAccountViewport,{passive:true});
 function loginView(msg="",previousEmail=""){
  refreshAccountViewport();
- ++listEpoch;++detailEpoch;app.classList.remove("is-reading");document.querySelector(".scrim")?.remove();closeCompose(true);
+ ++listEpoch;++detailEpoch;app.classList.remove("is-reading");document.querySelector(".scrim")?.remove();detachDraft();
  app.innerHTML=`<div class="login-wrap"><div class="source-login">${credentialFormMarkup()}<a class="source-link" href="https://github.com/Mr-YuHengLi/OpenAIGE-Mail" target="_blank" rel="noopener noreferrer">源代码 · AGPL-3.0</a></div></div>`;
  globalThis.OAMailBuild?.mount(app.querySelector(".source-login"));
  bindMailCredentials($("#loginForm"),msg,previousEmail,"/api/login",d=>beginMailbox(d.email))
@@ -4001,11 +4005,190 @@ function forward(){if(!cur||!curRef||allInbox||!fixedFolderKey(curRef.folder))re
  const originalAttachmentCount=(cur.attachments||[]).length;
  compose({subject:/^fwd:/i.test(s)?s:"Fwd: "+s,body:quote(cur),origin:curRef,originalAttachmentCount})}
 function editDraft(){if(!cur||!curRef||allInbox||curRef.folder!=="drafts")return;
+ if(cur.attachments?.length||cur.html){toast("含附件或富文本的草稿请在原邮箱编辑，原稿已保留。");return}
+ if(!cur.draft_ref||cur.member_id!==curRef.member||cur.uid_validity!==curRef.validity||
+    cleanUid(cur.uid)!==curRef.uid||!cur.save_id){toast("未核实草稿版本或格式，请刷新或在原邮箱编辑。");return}
  compose({to:cur.toAddresses?.join(", ")||cur.to,cc:cur.ccAddresses?.join(", ")||cur.cc,bcc:cur.bcc||"",subject:cur.subject==="(无主题)"||cur.subject==="（无主题）"?"":cur.subject,body:originalQuoteText(cur),draftUid:curRef.uid,origin:curRef,inReplyTo:cur.inReplyTo||"",references:cur.inReplyTo?cur.references||[]:[]})}
 
 /* ---------- compose ---------- */
 let composeReplyFields={}, composeOriginalAttachmentCount=0;
 let draftUid=null,composeSender="",composeOrigin=null,attach=[],composeOpener=null,composeRequest=0,attachReading=false,composeBusy=false;
+/* One editor, one authenticated sender, one provider APPEND at a time. */
+let draftSession=null;
+function newSaveId(){
+ const bytes=crypto.getRandomValues(new Uint8Array(16));
+ return Array.from(bytes,n=>n.toString(16).padStart(2,"0")).join("")
+}
+function draftLive(s){return !!s&&draftSession===s&&s.ov.isConnected}
+function draftBound(s){
+ return !s.detached&&!!s.csrf&&mailWorkspace?.csrf===s.csrf&&!!composeSender&&
+  memberAccount(composeSender)?.email===s.members.get(composeSender)&&(!s.owner||s.owner===composeSender)
+}
+function draftText(){
+ const f=formData();
+ return {to:f.to,cc:f.cc,bcc:f.bcc??$("#bcc")?.value.trim()??draftSession.extra.bcc,
+  subject:f.subject,body:f.body,inReplyTo:f.inReplyTo??draftSession.extra.inReplyTo,
+  references:f.references??draftSession.extra.references}
+}
+function draftHasText(f){return [f.to,f.cc,f.bcc,f.subject,f.body].some(v=>v.trim())}
+function draftDirty(s){return JSON.stringify(draftText())!==s.last}
+function draftProof(data){
+ const s=draftSession;
+ if(s&&draftUid)Object.assign(data,{uid_validity:s.validity,draft_ref:s.ref,save_id:s.id,revision:s.revision});
+ return data
+}
+function draftRender(){
+ const s=draftSession;if(!draftLive(s))return;
+ const sender=$("#fromAccount"),note=$("#draftStatus"),warn=$("#draftWarning"),save=$("#saveDraftBtn");
+ const dirty=draftDirty(s),empty=!draftHasText(draftText()),bound=draftBound(s);
+ if(sender)sender.disabled=composeBusy||!!s.owner||s.detached;
+ if(save)save.disabled=composeBusy||attachReading||!bound||s.unknown||composeDeliveryUncertain||empty||s.ime;
+ if(s.detached||s.unknown||s.hiddenBcc||!bound&&!!s.csrf||s.ime)$("#sendBtn").disabled=true;
+ const state=s.detached?"登录已失效":s.unknown?"待核对":s.pending?"正在保存…":s.error?"未保存":
+  dirty?(!composeSender?"待选邮箱":empty?"空白未保存":"尚未保存"):s.revision?"文字已存入草稿箱":draftUid?"原草稿":"";
+ note.textContent=state;
+ warn.textContent=[s.detached?"邮箱会话已变化，请复制文字后重新登录。":s.error||
+  (!s.csrf?"仅登录并选定邮箱后可保存草稿。":!bound&&composeSender?"发件邮箱已变化，已停止保存。":""),
+  s.hiddenBcc?"此草稿含密送，请在支持密送的版本中发送。":"",
+  attach.length?"附件仅在本页，不随文字存入草稿箱。":""].filter(Boolean).join(" ");
+ warn.hidden=!warn.textContent
+}
+function beginDraft(ov,p){
+ const original=p.draftUid?cur:null;
+ const s=draftSession={ov,csrf:mailWorkspace?.csrf,members:new Map((mailWorkspace?.members||[]).map(m=>[m.id,m.email])),
+  owner:composeOrigin?composeSender:"",id:original?.save_id||newSaveId(),revision:original?.revision||0,
+  validity:original?.uid_validity,ref:original?.draft_ref,hiddenBcc:!!original?.bcc&&!$("#bcc"),
+  extra:{bcc:p.bcc||original?.bcc||"",inReplyTo:p.inReplyTo||original?.inReplyTo||"",references:p.references||original?.references||[]},
+  error:"",unknown:false,pending:null,ime:false,detached:false,timer:0};
+ s.last=JSON.stringify(draftText());
+ s.fields=Array.from(ov.querySelectorAll("#to,#cc,#bcc,#subj,#body"));
+ for(const control of s.fields){
+  control.addEventListener("compositionstart",()=>{s.ime=true;clearTimeout(s.timer);draftRender()});
+  control.addEventListener("compositionend",()=>{s.ime=false;draftEdited(s)});
+  control.addEventListener("input",()=>draftEdited(s))
+ }
+}
+function draftEdited(s){
+ if(!draftLive(s))return;
+ if(draftDirty(s)&&composeSender&&!s.owner)s.owner=composeSender;
+ if(s.invalid&&!s.unknown){s.invalid=false;s.error=""}
+ updateComposeControls();scheduleDraft(s)
+}
+function scheduleDraft(s){
+ clearTimeout(s.timer);
+ if(!draftLive(s)||!draftBound(s)||composeBusy||composeDeliveryUncertain||s.ime||s.pending||s.error||
+    !draftDirty(s)||!draftHasText(draftText()))return;
+ s.timer=setTimeout(()=>{if(draftLive(s)&&!composeBusy&&!composeDeliveryUncertain&&!s.ime&&!s.error)persistDraft(s)},1600)
+}
+function persistDraft(s,manual=false){
+ if(s.pending)return s.pending;
+ if(!draftLive(s)||!draftBound(s)||s.unknown||s.ime||composeDeliveryUncertain)return Promise.resolve(false);
+ const fields=draftText(),stamp=JSON.stringify(fields);
+ if(!draftHasText(fields))return Promise.resolve(false);
+ if(stamp===s.last&&(draftUid||!manual))return Promise.resolve(true);
+ if(s.error&&!manual)return Promise.resolve(false);
+ s.owner=composeSender;s.error="";s.invalid=false;
+ const member=s.owner,rev=s.revision+1,old=draftUid;
+ const request={...draftProof({draftUid:old}),...fields,member_id:member,save_id:s.id,revision:rev};
+ const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),60000);
+ s.pending=(async()=>{
+  try{
+   const r=await scopedMailApi("/api/draft",{method:"POST",body:JSON.stringify(request),signal:controller.signal},member);
+   if(!draftLive(s))return false;
+   if(!draftBound(s)||r?.ok!==true||r.member_id!==member||r.save_id!==s.id||r.revision!==rev||
+     !cleanUid(r.uid)||r.uid!==cleanUid(r.uid)||!cleanUid(r.uid_validity)||r.uid_validity!==cleanUid(r.uid_validity)||
+     (old&&(r.uid<=old||r.uid_validity!==s.validity))||typeof r.draft_ref!=="string"||!(/^[0-9a-f]{64}$/).test(r.draft_ref))
+    throw new Error("unconfirmed");
+   draftUid=r.uid;s.validity=r.uid_validity;s.ref=r.draft_ref;s.revision=rev;s.last=stamp;
+   return true
+  }catch(e){
+   if(!draftLive(s))return false;
+   const refused=["draft_invalid","draft_size","draft_rejected","draft_not_written","draft_unsupported"].includes(e.code);
+   s.invalid=e.code==="draft_invalid"||e.code==="draft_size";
+   s.unknown=!refused;
+   s.error=refused||e.code==="draft_conflict"?e.message:"草稿结果未确认。请复制修改、核对草稿箱，勿重复提交。";
+   if(s.invalid&&stamp!==JSON.stringify(draftText())){s.invalid=false;s.error=""}
+   return false
+  }
+ })().finally(()=>{
+  clearTimeout(deadline);s.pending=null;
+  if(draftLive(s)){updateComposeControls();scheduleDraft(s)}
+ });
+ updateComposeControls();return s.pending
+}
+function detachDraft(){
+ const s=draftSession;
+ if(!draftLive(s))return;
+ s.detached=true;clearTimeout(s.timer);updateComposeControls()
+}
+function endDraft(){
+ const s=draftSession;if(!s)return;
+ clearTimeout(s.timer);draftSession=null;draftUid=null;attach=[]
+}
+function draftRisk(s){
+ return !!(s.pending||draftDirty(s)||attach.length||s.unknown||composeDeliveryUncertain||composeBusy)
+}
+window.addEventListener("beforeunload",e=>{
+ const s=draftSession;if(draftLive(s)&&draftRisk(s)){e.preventDefault();e.returnValue=true}
+});
+document.addEventListener("visibilitychange",()=>{
+ const s=draftSession;
+ if(document.hidden&&draftLive(s)&&!composeBusy&&!s.pending&&!s.ime&&!s.error&&draftDirty(s)){
+  clearTimeout(s.timer);persistDraft(s)
+ }
+});
+function finishDraftClose(s){
+ const refresh=s.revision&&draftBound(s)&&activeMember===s.owner&&folder==="drafts"&&!allInbox;
+ closeCompose(true);
+ if(refresh){closeDetail(true);folderSnapshot=null;page=1;setMailSelection(false,false);listView(true)}
+}
+async function draftAction(action){
+ const s=draftSession;
+ if(!draftLive(s)||composeBusy||attachReading||s.ime||s.action)return;
+ if(action!=="close"&&(s.unknown||s.detached||composeDeliveryUncertain||!canComposeFrom()||
+    (s.csrf&&!draftBound(s))))return;
+ if(action==="send"&&s.hiddenBcc)return;
+ const priorError=s.error,wasPending=!!s.pending;
+ s.action=action;composeBusy=true;clearTimeout(s.timer);
+ for(const el of s.fields)el.readOnly=true;
+ updateComposeControls();
+ try{
+  if(wasPending){
+   const ok=await s.pending;
+   if(!draftLive(s)||!ok)return
+  }
+  if(action==="send"){
+   if(s.unknown||s.detached||s.csrf&&!draftBound(s))return;
+   composeBusy=false;
+   await sendComposedNow();return
+  }
+  if(action==="save"){
+   if(!await persistDraft(s,true)||!draftLive(s)||s.detached||draftDirty(s))return;
+   if(!attach.length){afterCompose(s.owner,"drafts");toast("草稿已保存")}
+   else toast("已保存文字，附件仍在本页");
+   return
+  }
+  if(draftDirty(s)&&draftBound(s)&&!priorError&&!s.unknown&&!composeDeliveryUncertain&&draftHasText(draftText())){
+   if(!await persistDraft(s)||!draftLive(s))return
+  }
+  const warnings=[composeDeliveryUncertain?"发信结果未确认，请勿重复发送。":"",
+   s.unknown?"草稿结果未确认，请核对草稿箱。":"",
+   draftDirty(s)?"本页仍有未保存的文字，关闭将丢弃这些修改。":"",
+   attach.length?"附件未存到草稿箱，关闭将移除本页选中的附件。":""].filter(Boolean);
+  if(warnings.length&&!window.confirm(warnings.join("\n")+"\n确定关闭？"))return;
+  finishDraftClose(s)
+ }finally{
+  if(draftLive(s)){
+   s.action="";composeBusy=false;
+   for(const el of s.fields)el.readOnly=false;
+   updateComposeControls();
+   if(!composeDeliveryUncertain&&!s.unknown)scheduleDraft(s)
+  }
+ }
+}
+function send(){return draftAction("send")}
+function saveDraft(){return draftAction("save")}
+
 function senderMarkup(locked){
  if(!mailWorkspace)return `<div class="cfield"><label>发件人</label><span class="from-address">${esc(me)}</span></div>`;
  if(locked)return `<div class="cfield"><label>发件人</label><span class="from-address">${esc(memberAccount(composeSender)?.email)}</span></div>`;
@@ -4022,9 +4205,10 @@ function compose(p={}){
  composeOpener=document.activeElement;draftUid=p.draftUid||null;attach=[];attachReading=false;composeBusy=false;composeDeliveryUncertain=false;
  const ov=document.createElement("div");ov.className="overlay";ov.id="composeOverlay";
  ov.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="composeTitle" tabindex="-1">
-  <div class="sheet-head"><button class="cancel" onclick="closeCompose()">取消</button>
-   <b id="composeTitle">${draftUid?"编辑草稿":"新邮件"}</b>
+  <div class="sheet-head"><button class="cancel" onclick="closeCompose()">关闭</button>
+   <b id="composeTitle">${draftUid?"编辑草稿":"新邮件"}<small id="draftStatus" role="status"></small></b>
    <button class="send" id="sendBtn" onclick="send()">${ic("sent","ic sm")}发送</button></div>
+  <p id="draftWarning" role="alert" hidden></p>
   <div class="cfields">${senderMarkup(!!composeOrigin)}
    <div class="cfield"><label for="to">收件人</label><input id="to" inputmode="email" autocomplete="off" placeholder="name@example.com" value="${esc(p.to||"")}"></div>
    <div class="cfield"><label for="cc">抄送</label><input id="cc" inputmode="email" autocomplete="off" placeholder="可选" value="${esc(p.cc||"")}"></div>
@@ -4050,7 +4234,12 @@ function compose(p={}){
  try{const cap=await scopedMailApi("/api/compose/limits",{},sender);
  if(ov.isConnected&&sender===composeSender)el.textContent=cap.smtp_message_bytes?"服务商整封邮件上限："+cap.smtp_message_bytes.toLocaleString()+" 字节（含附件编码）":"服务商未公布固定邮件大小上限";
  }catch(e){if(ov.isConnected&&sender===composeSender)el.textContent="暂无法查询发送限制，以服务商最终返回为准"}};
- const sel=$("#fromAccount");if(sel)sel.onchange=()=>{composeSender=memberAccount(sel.value)?.id||"";$("#cerr").textContent="";updateComposeControls();readLimit()};
+ beginDraft(ov,p);
+ const sel=$("#fromAccount");if(sel)sel.onchange=()=>{
+  const s=draftSession;if(!s||s.ov!==ov)return;
+  if(s.owner||composeBusy||s.detached){sel.value=composeSender;return}
+  composeSender=memberAccount(sel.value)?.id||"";$("#cerr").textContent="";draftEdited(s);readLimit()
+ };
  refreshComposeViewport();updateComposeControls();readLimit();
  $("#file").onchange=e=>{
   if(!ov.isConnected||composeBusy||composeDeliveryUncertain){e.target.value="";return}
@@ -4094,7 +4283,8 @@ function updateComposeControls(){
  if(pick)pick.disabled=attachmentLocked;
  const input=$("#file"),clear=$("#clearAttachments");if(input)input.disabled=attachmentLocked;if(clear)clear.disabled=attachmentLocked;
  for(const remove of document.querySelectorAll("#attItems .compose-attachment-remove"))remove.disabled=attachmentLocked;
- if(save)save.disabled=attachReading||composeBusy||blocked;if(sel)sel.disabled=composeBusy
+ if(save)save.disabled=attachReading||composeBusy||blocked;if(sel)sel.disabled=composeBusy;
+ draftRender()
 }
 function refreshComposeViewport(){const ov=$("#composeOverlay"),v=window.visualViewport;if(!ov||!v)return;
  ov.style.setProperty("--compose-vh",Math.round(v.height)+"px");
@@ -4104,22 +4294,24 @@ function refreshComposeViewport(){const ov=$("#composeOverlay"),v=window.visualV
 window.visualViewport?.addEventListener("resize",refreshComposeViewport);
 window.visualViewport?.addEventListener("scroll",refreshComposeViewport);
 function closeCompose(force=false){const ov=$("#composeOverlay");if(!ov||(!force&&composeBusy))return;
+ if(!force)return draftAction("close");
+ endDraft();
  ++composeRequest;attachReading=false;composeBusy=false;attach=[];composeSender="";composeOrigin=null;
  ov.remove();app.inert=false;
  if(composeOpener?.isConnected)composeOpener.focus({preventScroll:true});composeOpener=null
 }
 function formData(){
  const data={to:$("#to").value.trim(),cc:$("#cc").value.trim(),bcc:$("#bcc").value.trim(),...composeReplyFields,subject:$("#subj").value,body:$("#body").value,draftUid};
- if(draftUid&&composeOrigin?.validity)data.uid_validity=composeOrigin.validity;
- return data
+ return draftProof(data)
 }
 function afterCompose(sender,f){
+ if(draftSession?.detached){closeCompose(true);return}
  const account=memberAccount(sender);
  closeCompose(true);
  if(account){activeMember=account.id;me=account.email;allInbox=false}
  if(folder!==f||account)displayScope(f);else listView(true)
 }
-async function send(){
+async function sendComposedNow(){
  const ov=$("#composeOverlay");if(composeBusy||composeDeliveryUncertain||attachReading||!ov||!canComposeFrom())return;
  const d=formData(),b=$("#sendBtn"),sender=composeSender;
  if(!d.to&&!d.cc&&!d.bcc){$("#cerr").textContent="请填写收件人";$("#to").focus();return}
@@ -4136,16 +4328,8 @@ async function send(){
   if(result.delivery_unknown||result.ok!==true){uncertain();return}
   if(result.sent_copy==="not_saved"||result.draft_copy==="preserved_or_unconfirmed"){if(ov.isConnected){afterCompose(sender,"sent");toast("邮件已发送"+(result.sent_copy==="not_saved"?"，未确认保存已发副本":"")+(result.draft_copy==="preserved_or_unconfirmed"?"，原草稿未确认清理":""))};return}
   if(ov.isConnected){afterCompose(sender,"sent");toast("已发送")}
- }catch(e){if(!ov.isConnected)return;if(!["stream_not_sent","provider_size","provider_rejected"].includes(e.code)&&![401,403,409].includes(e.status)){uncertain();return}const err=$("#cerr");if(err)err.textContent=e.message;
+ }catch(e){if(!ov.isConnected)return;if(["draft_conflict","draft_unknown"].includes(e.code)&&draftSession){draftSession.unknown=true;draftSession.error=e.message;composeBusy=false;updateComposeControls();return}if(!["stream_not_sent","provider_size","provider_rejected"].includes(e.code)&&![401,403,409].includes(e.status)){uncertain();return}const err=$("#cerr");if(err)err.textContent=e.message;
   composeBusy=false;updateComposeControls();b.innerHTML=ic("sent","ic sm")+"发送"}
-}
-async function saveDraft(){
- const ov=$("#composeOverlay");if(composeBusy||attachReading||!ov||!canComposeFrom())return;
- const sender=composeSender;composeBusy=true;updateComposeControls();
- try{
-  await scopedMailApi("/api/draft",{method:"POST",body:JSON.stringify(formData())},sender);
-  if(ov.isConnected){afterCompose(sender,"drafts");toast("草稿已保存")}
- }catch(e){if(!ov.isConnected)return;const err=$("#cerr");if(err)err.textContent=e.message;composeBusy=false;updateComposeControls()}
 }
 document.addEventListener("keydown",e=>{
  if(e.key!=="Escape"||$("#mailAccounts")||$("#mailMore"))return;

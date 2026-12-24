@@ -17,6 +17,7 @@ from mail_cache import SecureMailCache
 import mail_folders
 import mail_parts
 import mail_reply_headers
+import mail_drafts
 from email.errors import NonASCIILocalPartDefect
 import local_translation
 import sys
@@ -396,6 +397,8 @@ def get_message(box, key, uid, peek=False):
         typ, _ = conn.select(qname(folders[key]), readonly=readonly)
         if typ != "OK": return None
         part = mail_parts.read_message(conn, uid, guard=getattr(box, "guard", None))
+        if part is not None and key=="drafts" and isinstance(box,workspace.ScopedMailbox):
+            part["editable_draft"]=mail_drafts.read(box,conn,folders,uid,part)
         if part is not None and _local_translation.enabled and isinstance(box, workspace.ScopedMailbox):
             box.local_translation_wire = folders[key]
         if part is not None and not readonly:
@@ -404,12 +407,14 @@ def get_message(box, key, uid, peek=False):
     part = box.run(work)
     if part is None: return None
     msg=part["headers"]
+    reply_fields=mail_reply_headers.read_fields(msg,False)
+    if key=="drafts":reply_fields.pop("bcc",None)
     return {"uid":uid,"folder":key,"from":addr_str(str(msg.get("From",""))),
             "to":addr_str(str(msg.get("To",""))),"cc":addr_str(str(msg.get("Cc",""))),
             "subject":decode_hdr(str(msg.get("Subject",""))) or "(无主题)",
             "date":parse_date(str(msg.get("Date",""))),"text":part["text"],
             "html":sanitize_html(part["html"],key,uid) if part["html"] else "",
-            "attachments":part["attachments"], **mail_reply_headers.read_fields(msg,key=="drafts")}
+            "attachments":part["attachments"], **reply_fields, **part.get("editable_draft",{})}
 
 _attachment_slots=threading.BoundedSemaphore(2)
 class AttachmentBusy(ValueError): pass
@@ -633,35 +638,11 @@ def send_mail(box, to, cc, subject, body, attachments, *, compose_fields=None):
     except Exception:
         pass
 
-def save_draft(box, to, cc, subject, body, replace_uid=None, *, compose_fields=None):
-    msg = build_message(box.email, to, cc, subject, body, [], compose_fields=compose_fields, draft=True)
-    def work(conn, folders):
-        if replace_uid and isinstance(box,workspace.ScopedMailbox):
-            conn.select(qname(folders["drafts"]))
-            if not scoped_imap_cap(conn,"UIDPLUS"): raise ValueError("targeted deletion unavailable")
-        typ, data = conn.append(qname(folders["drafts"]), "(\\Draft)",
-                                imaplib.Time2Internaldate(time.time()), msg.as_bytes())
-        if typ != "OK": raise ValueError("draft append not confirmed")
-        new_uid = None
-        append_validity=None
-        receipt=(data or [])
-        if isinstance(box,workspace.ScopedMailbox):
-            _, extra=conn.response("APPENDUID")
-            if extra and isinstance(extra[0],bytes) and re.fullmatch(rb"[0-9]+ [0-9]+",extra[0]):
-                receipt=[b"APPENDUID "+extra[0]]
-        if receipt and isinstance(receipt[0],bytes):
-            m = re.search(rb"APPENDUID (\d+) (\d+)", receipt[0])
-            if m: append_validity,new_uid=map(int,m.groups())
-        if replace_uid and isinstance(box,workspace.ScopedMailbox):
-            # The new draft already exists. With no trustworthy receipt, keep the old draft.
-            if append_validity==box.expected[1] and new_uid!=replace_uid and new_uid and 1<=new_uid<=4294967295:
-                scoped_delete_uids(conn,str(replace_uid))
-        elif replace_uid:
-            conn.select(qname(folders["drafts"]))
-            conn.uid("STORE", str(replace_uid), "+FLAGS", "(\\Deleted)")
-            conn.expunge()
-        return new_uid
-    return box.run(work)
+def save_draft(box, to, cc, subject, body, replace_uid=None, *, request=None):
+    if not isinstance(box, workspace.ScopedMailbox) or request is None:
+        raise ValueError("authenticated draft revision required")
+    return mail_drafts.save(box, dict(request, to=to, cc=cc, subject=subject, body=body, draftUid=replace_uid))
+
 
 def scoped_imap_cap(conn, capability):
     return capability in {v.decode("ascii", "replace").upper() if isinstance(v,bytes) else str(v).upper() for v in conn.capabilities}
@@ -1030,7 +1011,8 @@ class Handler(BaseHTTPRequestHandler):
             elif path == '/api/logout':
                 self.api_logout()
             elif path == '/api/send':
-                self.api_send()
+                try:self.api_send()
+                finally:mail_drafts.finish_submission(self)
             elif path == '/api/draft':
                 self.api_draft()
             elif path == '/api/action':
@@ -1306,11 +1288,11 @@ class Handler(BaseHTTPRequestHandler):
                 if type(draft_uid)!=int or not 1<=draft_uid<=4294967295:raise ValueError("invalid draft UID")
                 if isinstance(box,workspace.ScopedMailbox):
                     box.expect("drafts",data.get("uid_validity"))
-                    box.check_folder()
+                    mail_drafts.sent_target(box,data)
             with tempfile.TemporaryFile(mode="w+b") as out:
                 rec,size=stream.compose(self.rfile,out,email_addr,data,files,guard=guard)
                 guard()
-                if draft_uid is not None and isinstance(box,workspace.ScopedMailbox):box.check_folder()
+                if draft_uid is not None and isinstance(box,workspace.ScopedMailbox):mail_drafts.sent_target(box,data)
                 # Connect only after the entire submission body was received.
                 delivered=False;submission_outcome=None
                 try:
@@ -1318,8 +1300,10 @@ class Handler(BaseHTTPRequestHandler):
                         try:
                             stream.submit(smtp,out,email_addr,rec,size,guard)
                             delivered=True
+                            self._draft_submission_consumed=True
                         except (stream.DeliveryUncertain,stream.ProviderLimit,stream.ProviderRejected,stream.ProviderCapability) as exc:
                             submission_outcome=exc
+                            if isinstance(exc,stream.DeliveryUncertain):self._draft_submission_consumed=True
                 except Exception:
                     if not delivered and submission_outcome is None: raise
                 # Context-manager QUIT/close errors cannot replace known SMTP outcome.
@@ -1349,8 +1333,7 @@ class Handler(BaseHTTPRequestHandler):
                 if isinstance(box,workspace.ScopedMailbox):
                     try:
                         guard()
-                        box.check_folder() # bound original UIDVALIDITY
-                        move_messages(box,"drafts",[draft_uid],permanent=True)
+                        mail_drafts.sent_target(box,data,remove=True)
                         draft_copy="removed"
                     except Exception:pass
             try:cache_del_prefix(f"{email_addr}|list|")
@@ -1367,6 +1350,8 @@ class Handler(BaseHTTPRequestHandler):
             stage_names={"sender":"发件人","recipient":"收件人","data_start":"邮件提交","data_end":"邮件内容"}
             msg=f"邮件服务商拒绝{stage_names.get(e.stage,'发送')}（SMTP {e.code}）"
             self.send_json(422,{"error":msg,"code":"provider_rejected","smtp_code":e.code,"stage":e.stage})
+        except mail_drafts.DraftError as exc:
+            self.send_json(exc.status,{"code":exc.code,"error":str(exc)})
         except stream.ResourceBusy:
             self.send_json(503,{"error":"本机临时发送资源不足，请稍后再试","code":"stream_not_sent"})
         except (ValueError,TypeError,KeyError):
@@ -1389,19 +1374,28 @@ class Handler(BaseHTTPRequestHandler):
             if data.get("draftUid") is not None:
                 if type(data["draftUid"])!=int or not 1<=data["draftUid"]<=4294967295: raise ValueError("invalid draft UID")
                 box.expect("drafts",data.get("uid_validity"))
-                box.check_folder()
+                try:mail_drafts.sent_target(box,data)
+                except mail_drafts.DraftError as exc:
+                    return self.send_json(exc.status,{"code":exc.code,"error":str(exc)})
             box.guard()
+        # Legacy send_mail cannot distinguish all post-DATA failures; a claimed draft
+        # is conservatively consumed before dispatch to prevent replay.
+        if getattr(self,"_draft_submission",None):self._draft_submission_consumed=True
         send_mail(box, to, (data.get("cc") or "").strip(),
                   data.get("subject") or "", data.get("body") or "",
                   data.get("attachments") or [], compose_fields=data)
         self.workspace_record=None # SMTP already succeeded; never report false failure and invite duplicate sends.
+        result={"ok":True}
         if data.get("draftUid"):
-            try:
-                move_messages(box, "drafts", [int(data["draftUid"])], permanent=True)
-            except Exception:
-                pass
-        cache_del_prefix(f"{email_addr}|list|")
-        self.send_json(200, {"ok": True})
+            result["draft_copy"]="preserved_or_unconfirmed"
+            if isinstance(box,workspace.ScopedMailbox):
+                try:
+                    mail_drafts.sent_target(box,data,remove=True)
+                    result["draft_copy"]="removed"
+                except Exception:pass
+        try:cache_del_prefix(f"{email_addr}|list|")
+        except Exception:pass
+        self.send_json(200,result)
 
     def api_draft(self):
         auth = self.require_auth()
@@ -1409,17 +1403,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         email_addr, box = auth
         data = self.read_json()
-        if isinstance(box, workspace.ScopedMailbox):
-            if data.get("draftUid") is not None:
-                if type(data["draftUid"])!=int or not 1<=data["draftUid"]<=4294967295: raise ValueError("invalid draft UID")
-                box.expect("drafts",data.get("uid_validity"))
-            box.guard()
-        uid = save_draft(box, (data.get("to") or "").strip(),
-                         (data.get("cc") or "").strip(), data.get("subject") or "",
-                         data.get("body") or "",
-                         int(data["draftUid"]) if data.get("draftUid") else None, compose_fields=data)
-        cache_del_prefix(f"{email_addr}|list|drafts|")
-        self.send_json(200, {"ok": True, "uid": uid})
+        if not isinstance(box, workspace.ScopedMailbox):
+            return self.send_json(409, {"code":"draft_unsupported","error":"请重新登录并选择发件邮箱。"})
+        try:
+            result=save_draft(box,data.get("to",""),data.get("cc",""),data.get("subject",""),data.get("body",""),data.get("draftUid"),request=data)
+        except mail_drafts.DraftError as exc:
+            return self.send_json(exc.status,{"code":exc.code,"error":str(exc)})
+        try:cache_del_prefix(f"{email_addr}|list|drafts|")
+        except Exception:pass
+        self.send_json(200,result)
 
     def api_action(self):
         auth = self.require_auth()
