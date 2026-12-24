@@ -56,7 +56,7 @@ class WorkspaceTests(Cases):
         class Box:
             def __init__(self,provider,fp):self.provider,self.credential_fingerprint=provider,fp
             def run(self,fn):return fn(C(),{"inbox":"INBOX"})
-        with app.db() as c: identities={m["email"]:app.workspace.identity(c,m["email"]) for m in a["members"]}
+        with contextlib.closing(app.db()) as c: identities={m["email"]:app.workspace.identity(c,m["email"]) for m in a["members"]}
         with mock.patch.object(app,"mailbox_for",side_effect=lambda e: Box(*identities[e])), mock.patch.object(app,"fetch_headers",return_value=[{"uid":7,"date":"2026-12-23 12:30"}]):
             status,result,_=self.rpc("GET","/api/workspace/inbox?page=1",cookie=one)
         self.assertEqual(status,200,result)
@@ -79,7 +79,7 @@ class WorkspaceTests(Cases):
         self.assertEqual(code,200);self.assertEqual(len(current["members"]),9)
         code,a,_=add(one,current,"four@qq.com")
         self.assertEqual(code,200,a);self.assertEqual(len(a["members"]),10)
-        with app.db() as c:
+        with contextlib.closing(app.db()) as c:
             wid1=app.workspace.digest(one.split("=",1)[1].split(";",1)[0])
             wid2=app.workspace.digest(two.split("=",1)[1].split(";",1)[0])
             self.assertIsNone(c.execute("SELECT 1 FROM browser_members WHERE wid=? AND email=?",(wid1,addresses[0])).fetchone())
@@ -87,7 +87,7 @@ class WorkspaceTests(Cases):
             self.assertEqual(c.execute("SELECT provider FROM provider_credentials WHERE email=?",(addresses[0],)).fetchone()["provider"],"qq")
         code,b,_=self.rpc("POST","/api/workspace/start",cookie=two)
         self.assertEqual(code,200,b);self.assertEqual(len(b["members"]),1)
-        with app.db() as c:
+        with contextlib.closing(app.db()) as c:
             self.assertIsNone(c.execute("SELECT 1 FROM browser_members WHERE wid=? AND email=?",(wid2,addresses[0])).fetchone())
             self.assertIsNotNone(c.execute("SELECT 1 FROM provider_credentials WHERE email=?",(addresses[0],)).fetchone())
 
@@ -126,7 +126,7 @@ class WorkspaceTests(Cases):
         class Box:
             def __init__(self,provider,fp): self.provider,self.credential_fingerprint=provider,fp
             def run(self,fn): return fn(C(),{"inbox":"INBOX"})
-        with app.db() as c: identities={m["email"]:app.workspace.identity(c,m["email"]) for m in a["members"]}
+        with contextlib.closing(app.db()) as c: identities={m["email"]:app.workspace.identity(c,m["email"]) for m in a["members"]}
         with mock.patch.object(app,"mailbox_for",side_effect=lambda e:Box(*identities[e])), mock.patch.object(app,"fetch_headers",return_value=[{"uid":7,"date":"2026-12-23 12:30"}]):
             status,result,_=self.rpc("GET","/api/workspace/inbox?page=1",cookie=one)
         self.assertEqual(status,200,result)
