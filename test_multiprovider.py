@@ -100,7 +100,7 @@ class Cases(unittest.TestCase):
 
     def setUp(self):
         self.sub = tempfile.TemporaryDirectory(dir=_TMP.name)
-        self.addCleanup(self.sub.cleanup)
+        self.addCleanup(Cases._cleanup_temp_db,self)
         self.addCleanup(gc.collect)
         self.addCleanup(mock.patch.stopall)
         mock.patch.object(app,"DB_PATH",str(Path(self.sub.name)/"db.sqlite3")).start()
@@ -112,6 +112,22 @@ class Cases(unittest.TestCase):
         mock.patch.object(mp.smtplib,"SMTP_SSL",self.f.smtp).start()
         mock.patch.object(mp.smtplib,"SMTP",self.f.smtp).start()
         app.init_db()
+
+    def _cleanup_temp_db(self):
+        # SQLite connection context managers commit but do not close.
+        # HTTP/worker cleanup can briefly retain handles after response delivery,
+        # especially on Windows. Retry only the transient sharing violation,
+        # still fail if the handles did not close within a bounded interval.
+        deadline=time.monotonic()+2.0
+        while True:
+            gc.collect()
+            try:
+                self.sub.cleanup()
+                return
+            except PermissionError as exc:
+                if getattr(exc,"winerror",None)!=32 or time.monotonic()>=deadline:
+                    raise
+                time.sleep(0.05)
 
     def http(self, method, path, obj=None, cookie=None, secure=True):
         h={"Host":"webmail.synthetic.invalid"}
