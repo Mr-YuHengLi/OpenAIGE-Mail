@@ -234,7 +234,16 @@ class TranslationFlow(unittest.TestCase):
         self.assertEqual(self.post(b)[0],200)
         self.assertEqual(self.post(b)[0],409)
         self.work.healthy=False; self.local.healthy_after=0
-        self.assertNotIn("translation_ref",self.detail())
+        # A cold/restarting worker must not erase the eligible reference.
+        before=list(self.work.calls)
+        cold=self.body()
+        self.assertEqual(self.http("GET",local.CAPABILITY_ROUTE,origin=None)[2]["ready"],False)
+        self.assertEqual(self.post(cold)[0],503)
+        self.assertEqual(self.work.calls,before)
+        self.assertEqual(self.detail()["text"],SOURCE)
+        self.work.healthy=True; self.local.healthy_after=0
+        self.assertEqual(self.post(cold)[2]["text"],RESULT)
+        self.assertEqual(len(self.work.calls),len(before)+1)
 
     def test_expired_reference_payload_is_evicted_without_another_request(self):
         with patch.object(local,"REF_TTL",.06):self.body()
@@ -294,13 +303,14 @@ class TranslationFlow(unittest.TestCase):
         other=self.other_ref()
         self.local.healthy_after=0
         ready=threading.Event(); release=threading.Event(); out=[]
-        def wait_for_revocation():
+        original_plain=local._plain_text
+        def wait_for_revocation(data):
             ready.set()
             if not release.wait(2):raise TimeoutError()
-            return True
+            return original_plain(data)
         query=urlencode({"folder":"inbox","uid":UID,"uid_validity":VALID,"peek":1})
         def get_mine():out.append(self.http("GET","/api/message?"+query,cookie=self.cookie,member=self.mids[A]))
-        with patch.object(self.work,"ready",side_effect=wait_for_revocation):
+        with patch.object(local,"_plain_text",side_effect=wait_for_revocation):
             t=threading.Thread(target=get_mine); t.start()
             try:
                 self.assertTrue(ready.wait(1))
