@@ -36,7 +36,7 @@ MAX_ATTEMPTS = 2
 UID_MAX = 4294967295
 CHECK_TIMEOUT = 2.8
 HEALTH_TIMEOUT = .35
-TRANSLATE_TIMEOUT = 9.0
+TRANSLATE_TIMEOUT = 16.0
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}\Z")
 UID_ROW = re.compile(rb"\d{1,10} \(UID (\d{1,10})\)\Z",re.I)
 SENSITIVE = re.compile(
@@ -320,7 +320,10 @@ class LocalTranslation:
         wire=getattr(box,"local_translation_wire",None); valid=box.validity
         if not wire or not _valid_uid(valid) or box.expected!=(folder,valid):return
         text=_plain_text(msg)
-        if text is None or not self.ready():return
+        # Keep an eligible, session-bound short-lived reference even when
+        # the local worker is warming up. Readiness is checked before any
+        # actual translation in message(); never switch to external here.
+        if text is None:return
         raw,member,_,fingerprint=box.record
         session=_digest(raw); token=secrets.token_urlsafe(32); now=time.monotonic()
         bound=Ref(session,member,fingerprint,folder,_digest(wire),uid,valid,text if _looks_english(text) else None,now+REF_TTL)
