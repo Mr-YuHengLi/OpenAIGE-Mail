@@ -495,6 +495,19 @@ class Sanitizer(HTMLParser):
                                     v, re.I | re.ASCII) and len(v.split(",", 1)[1]) % 4 == 0:
                         keep.append((k, v))
                 # No arbitrary URLs, remote tracking pixels, SVG or data HTML.
+            elif k == "style" and tag in ("div","p","td","th","h1","h2","h3","h4","blockquote"):
+                spacing = {}
+                for part in v[:1024].lower().split(";"):
+                    prop, _, value = part.partition(":")
+                    prop, value = prop.strip(), value.strip()
+                    if prop == "text-align" and value in ("left","right","center","justify","start","end"):
+                        spacing["align"] = value
+                    elif prop in ("padding","margin","padding-top","padding-bottom","margin-top","margin-bottom"):
+                        vals = value.split()
+                        if 1 <= len(vals) <= (4 if "-" not in prop else 1) and all(
+                                re.fullmatch(r"(?:0|[0-9]{1,2}px)", s) for s in vals):
+                            spacing[prop] = " ".join(str(min(40,int(s.removesuffix("px")))) for s in vals)
+                keep.extend(("data-oa-" + p, x) for p, x in spacing.items())
             elif k in ("alt", "title", "width", "height", "colspan", "rowspan", "align", "bgcolor", "color"):
                 keep.append((k, v))
             elif k == "role" and tag == "table" and v.lower() in ("presentation", "none"):
@@ -809,6 +822,20 @@ def cert_ready():
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "webmail.html"), encoding="utf-8") as _html:
     INDEX_HTML = _html.read()
 
+# UI build identity derives from the exact current INDEX_HTML, including any HTML
+# release changes. The raw literal remains untouched for OAuth/Muse rendering.
+_WEBMAIL_BUILD_MARKER = '__OA_WEBMAIL_BUILD__'
+
+def webmail_ui_build():
+    return hashlib.sha256(INDEX_HTML.encode("utf-8")).hexdigest()[:12]
+
+def webmail_index_html():
+    marker = '<meta name="oa-webmail-build" content="' + _WEBMAIL_BUILD_MARKER + '">'
+    if INDEX_HTML.count(marker) != 1:
+        return INDEX_HTML
+    return INDEX_HTML.replace(marker, '<meta name="oa-webmail-build" content="' +
+                              webmail_ui_build() + '">', 1)
+
 # --------------------------------------------------------------- handler ---
 class Handler(BaseHTTPRequestHandler):
     server_version = "webmail"
@@ -913,7 +940,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if path in ('/', '/index.html'):
-                self.send_bytes(200, INDEX_HTML, 'text/html; charset=utf-8', cache='no-cache')
+                self.send_bytes(200, webmail_index_html(), 'text/html; charset=utf-8', cache='no-store, max-age=0')
+            elif path == '/api/ui-version':
+                self.send_json(200, {'build': webmail_ui_build()}, {'Cache-Control': 'no-store, max-age=0'})
             elif path == '/api/workspace':
                 workspace.info(sys.modules[__name__],self,workspace.auth_cookie(self))
             elif path == '/api/workspace/inbox':
@@ -927,8 +956,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, providers.registry())
             elif path == '/api/me':
                 email_addr = session_email(self)
-                self.send_json(200, {'email': email_addr, 'https': cert_ready(),
-                                     'provider': provider_for(email_addr) if email_addr else None})
+                provider = provider_for(email_addr) if email_addr else None
+                self.send_json(200, {'email': email_addr, 'https': cert_ready(), 'provider': provider,
+                                     **workspace.upgrade_offer(sys.modules[__name__], self, email_addr, provider)})
             elif path == '/api/folders':
                 self.api_folders(qs)
             elif path == '/api/list':
