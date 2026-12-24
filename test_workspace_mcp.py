@@ -399,7 +399,15 @@ class DefaultAndReadOnly(unittest.TestCase):
         status,nil,err=h.request("GET",h.auth_query(scope=ALL),cookie=w)
         self.assertEqual(status,303)
         self.assertEqual(parse_qs(urlsplit(nil["Location"]).query)["error"],["invalid_scope"])
-        self.assertIn("工作区 AI 邮箱授权",h.request("GET","/",cookie=w)[2])
+        # Authorization begins from the private plugin, not the ordinary mail menu.
+        st,_,landing=h.request("GET","/",cookie=w);self.assertEqual(st,200)
+        self.assertNotIn("工作区 AI 邮箱授权",landing)
+        self.assertNotIn(ISSUER_PATH+"/manage",landing)
+        st,_,manage=h.request("GET",ISSUER_PATH+"/manage",cookie=w)
+        self.assertEqual(st,200);self.assertIn("管理桌面多邮箱工作区授权",manage)
+        self.assertIn(ISSUER_PATH+"/disconnect",manage)
+        st,_,anonymous=h.request("GET",ISSUER_PATH+"/manage")
+        self.assertEqual(st,200);self.assertNotIn('name="nonce"',anonymous)
         token=h.connect(w,selected={mids(data)[A]:READ})["access_token"]
         self.assertEqual(h.rpc("tools/list")[0],200)
         self.assertEqual(h.tool("get_profile",token=token)[0],200)
