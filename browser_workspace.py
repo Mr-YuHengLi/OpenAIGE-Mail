@@ -78,7 +78,84 @@ def prune_members(c,raw,view,preserve=None):
             dropped+=c.execute("DELETE FROM browser_members WHERE wid=? AND mid=?",(wid,row["mid"])).rowcount
     return dropped
 
+def _legacy(a, h, c):
+    """One unambiguous existing browser login; never infer the account from a form."""
+    if not h.is_https or auth_cookie(h) is not None or len(h.headers.get_all("Cookie", [])) != 1:
+        return None
+    tokens = [v.strip() for v in h.headers["Cookie"].split(";") if v.strip().startswith("wm_session=")]
+    token = a.session_token(h)
+    if len(tokens) != 1 or not token or not RX.fullmatch(token):
+        return None
+    sid = digest(token)
+    rows = c.execute("SELECT email,expires FROM sessions WHERE token_hash=? UNION ALL "
+                     "SELECT email,expires FROM provider_sessions WHERE token_hash=?", (sid, sid)).fetchall()
+    if len(rows) != 1 or rows[0]["expires"] <= time.time() + 1:
+        return None
+    email = rows[0]["email"]
+    ident = identity(c, email)
+    if not ident:
+        return None
+    return (sid, email, *ident, rows[0]["expires"])
+
+
+def _proof(a, login, stamp):
+    payload = a.json.dumps(["browser-single-v1", stamp, *login], separators=(",", ":")).encode()
+    return hmac.new(a.KEY, payload, hashlib.sha256).hexdigest()
+
+
+def upgrade_offer(a, h, email, provider):
+    if not email or h.headers.get("Sec-Fetch-Site") not in (None, "same-origin"):
+        return {}
+    with a.db() as c:
+        login = _legacy(a, h, c)
+    if not login or login[1:3] != (email, provider):
+        return {}
+    stamp = int(time.time())
+    return {"upgrade_csrf": str(stamp) + "." + _proof(a, login, stamp)}
+
+
+def _upgrade_single(a, h):
+    # This path only exchanges a live, single-member legacy login. No mailbox
+    # network call, password, credential mutation, grant or client-supplied email.
+    proof = h.headers.get_all("X-Webmail-CSRF", [])
+    if (not origin(a, h) or h.headers.get_all("Origin") != ["https://" + a.DOMAIN]
+            or h.headers.get_all("Sec-Fetch-Site", []) not in ([], ["same-origin"])
+            or h.headers.get_all("X-Webmail-Upgrade") != ["single-v1"]
+            or "X-Webmail-Member" in h.headers or h.path != "/api/workspace/start"
+            or len(proof) != 1 or not re.fullmatch(r"[0-9]{10}\.[0-9a-f]{64}", proof[0])):
+        return h.send_json(403, {"error": "upgrade_rejected"})
+    if h.headers.get_all("Content-Length", []) != ["2"] or h.read_json() != {}:
+        return h.send_json(400, {"error": "unexpected_upgrade_data"})
+    stamp, signature = proof[0].split(".")
+    with a._db_lock, a.db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        login = _legacy(a, h, c)
+        if not login:
+            return h.send_json(409, {"error": "session_changed"})
+        now = time.time()
+        if not 0 <= now-int(stamp) < 120 or not hmac.compare_digest(signature, _proof(a, login, int(stamp))):
+            return h.send_json(403, {"error": "upgrade_rejected"})
+        sid, email, provider, fingerprint, expiry = login
+        # The session-specific member anchor is used only to serialize creation.
+        # Never reissue an existing workspace cookie to a legacy bearer: it may
+        # have acquired additional members since the original exchange.
+        mid = a.base64.urlsafe_b64encode(hmac.digest(
+            a.KEY, b"browser-single-member-v1:" + sid.encode(), "sha256")).decode().rstrip("=")
+        if c.execute("SELECT 1 FROM browser_members WHERE mid=? LIMIT 1", (mid,)).fetchone():
+            return h.send_json(409, {"error": "upgrade_already_started"})
+        raw = rnd()
+        deadline = min(now + TTL, expiry)
+        c.execute("INSERT INTO browser_workspaces VALUES(?,?,1)", (digest(raw), deadline))
+        c.execute("INSERT INTO browser_members VALUES(?,?,?,?,?)", (digest(raw),mid,email,provider,fingerprint))
+    h.workspace_record = (raw, mid, email, fingerprint)
+    return h.send_json(200, {"version": 1, "csrf": csrf(raw), "member_limit": MAX_MEMBERS,
+                            "members": [{"id": mid, "email": email, "provider": provider}]},
+                       {"Set-Cookie": f"{COOKIE}={raw}; Path=/; HttpOnly; SameSite=Strict; Max-Age={int(deadline-now)}; Secure"})
+
+
 def start(a,h):
+    if "X-Webmail-Upgrade" in h.headers:
+        return _upgrade_single(a, h)
     if not origin(a,h): return h.send_json(403,{"error":"origin_rejected"})
     existing=auth_cookie(h)
     if existing:
