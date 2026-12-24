@@ -24,6 +24,12 @@ ISSUER_PATH = "/mail-workspace-oauth"
 RESOURCE_PATH = "/mcp-workspace-mail"
 PRM_PATH = "/.well-known/oauth-protected-resource" + RESOURCE_PATH
 AS_PATH = "/.well-known/oauth-authorization-server" + ISSUER_PATH
+NATIVE_ISSUER = "/mail-native-workspace-oauth"
+NATIVE_RESOURCE = "/mcp-native-workspace-mail"
+NATIVE_CLIENT = "openaige-mail-sites-owner-v1"
+# Validate the admin-configured callback once, then compare requests to the
+# entire pre-registered URI by exact equality. No host comes from a request.
+NATIVE_CALLBACK = re.compile(r"https://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.chatgpt\.site/workspace/callback\Z")
 DEFAULT_CLIENT = "openaige-workspace-private-chatgpt"
 OFFICIAL_REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect"
 OFFICIAL_ALT = re.compile(r"https://chatgpt\.com/connector/oauth/[A-Za-z0-9_-]{1,128}\Z")
@@ -195,10 +201,11 @@ class _ReadOps:
 
 
 class WorkspaceAdapter:
-    def __init__(self,app,*,client=DEFAULT_CLIENT,redirect=OFFICIAL_REDIRECT,accounts=(),write=False,send=False):
+    def __init__(self,app,*,client=DEFAULT_CLIENT,redirect=OFFICIAL_REDIRECT,accounts=(),write=False,send=False,native=False):
         if (not HOST.fullmatch(app.DOMAIN) or not CLIENT_ID.fullmatch(client)
                 or client in ("openaige-mail-chatgpt","openaige-mail-public-chatgpt","openaige-selfhost-mail-chatgpt")
-                or (redirect!=OFFICIAL_REDIRECT and not OFFICIAL_ALT.fullmatch(redirect))
+                or (native and (client!=NATIVE_CLIENT or not NATIVE_CALLBACK.fullmatch(redirect) or write or send))
+                or (not native and (client==NATIVE_CLIENT or (redirect!=OFFICIAL_REDIRECT and not OFFICIAL_ALT.fullmatch(redirect))))
                 or send and not write):
             raise ValueError("invalid private workspace OAuth configuration")
         self.app,self.client,self.redirect=app,client,redirect
@@ -207,11 +214,18 @@ class WorkspaceAdapter:
                                                or x!=x.lower() for x in self.accounts)):
             raise ValueError("configure up to ten mailbox identities in the private workspace allowlist")
         self.origin="https://"+app.DOMAIN
-        self.issuer=self.origin+ISSUER_PATH
-        self.resource=self.origin+RESOURCE_PATH
-        self.metadata=self.origin+PRM_PATH
+        self.native=native
+        self.issuer_path=NATIVE_ISSUER if native else ISSUER_PATH
+        self.resource_path=NATIVE_RESOURCE if native else RESOURCE_PATH
+        self.issuer=self.origin+self.issuer_path
+        self.resource=self.origin+self.resource_path
+        self.metadata_path="/.well-known/oauth-protected-resource"+self.resource_path
+        self.metadata=self.origin+self.metadata_path
         self.scopes=("mail.read","mail.history","mail.attachments")+(("mail.write",) if write else ())+(("mail.send",) if send else ())
         self.tools=GROUP_TOOLS+action_tools(self.scopes)
+        if native:
+            self.scopes=("mail.read",)
+            self.tools=[t for t in GROUP_TOOLS if t["name"] in ("get_profile","list_mailboxes","list_mail","search_mail","read_mail")]
         self.reader=_ReadOps(app)
         self.actions=WorkspaceActions(self)
         self.http_slots=threading.BoundedSemaphore(8)
@@ -473,7 +487,7 @@ class WorkspaceAdapter:
         t=now()
         self.cleanup(c,t)
         nonce=token("gwn_")
-        c.execute("DELETE FROM ws_mcp_consents WHERE wid=? AND kind=?",(wid,kind))
+        c.execute("DELETE FROM ws_mcp_consents WHERE wid=? AND kind=? AND client=? AND resource=?",(wid,kind,self.client,self.resource))
         c.execute("INSERT INTO ws_mcp_consents VALUES(?,?,?,?,?,?,?,?,?)",(
             digest(nonce),wid,kind,json.dumps(snapshot,separators=(",",":")),self.client,self.resource,
             challenge,state,t+CONSENT_TTL))
@@ -499,7 +513,7 @@ class WorkspaceAdapter:
         if (one(q,"response_mode","query")!="query" or one(q,"resource")!=self.resource
                 or one(q,"code_challenge_method")!="S256" or not CHALLENGE.fullmatch(challenge)):
             return self.callback(h,client_state,error="invalid_request")
-        resume=ISSUER_PATH+"/authorize?"+urlencode({k:v[0] for k,v in q.items()})
+        resume=self.issuer_path+"/authorize?"+urlencode({k:v[0] for k,v in q.items()})
         with self.db() as c:
             session=self.browser(h,c)
         if not session:return self.login_page(h,resume)
@@ -522,10 +536,11 @@ class WorkspaceAdapter:
                                            ("mail.send","允许逐封确认后发送（须同时选中这同一邮箱的草稿权限）"))
                            if r in scope.split())
             groups.append("<fieldset><legend>"+html.escape(b["account"]+" · "+spec.label)+"</legend>"+rights+"</fieldset>")
-        return self.page(h,"选择要连接的邮箱",
+        return self.page(h,"授权给私用 ChatGPT Sites 插件（只读）" if self.native else "选择要连接的邮箱",
           "<p>只将勾选的邮箱和勾选的权限交给当前 AI 连接，最多十个。后来添加的邮箱不会自动授权。</p>"
-          "<p>发信不靠聊天中的确认；每一封都须在 Webmail 核对发件人、收件人和正文。</p>"
-          '<form method="post" action="'+ISSUER_PATH+'/consent"><input type="hidden" name="nonce" value="'+nonce+'">'
+          +("<p>本客户端仅可按需读取，不可发送、写入或标记邮件已读。</p>" if self.native else
+            "<p>发信不靠聊天中的确认；每一封都须在 Webmail 核对发件人、收件人和正文。</p>")+
+          '<form method="post" action="'+self.issuer_path+'/consent"><input type="hidden" name="nonce" value="'+nonce+'">'
           +"".join(groups)+'<button name="decision" value="allow">授权这些邮箱和权限</button> '
           '<button name="decision" value="deny">取消</button></form>',with_callback=True)
 
@@ -566,7 +581,7 @@ class WorkspaceAdapter:
                 problem=problem or "至少勾选一个邮箱的一个权限。返回授权页重试。"
             else:
                 self.cleanup(c,t)
-                if c.execute("SELECT count(*) FROM ws_mcp_codes WHERE wid=?",(wid,)).fetchone()[0]>=MAX_PENDING:
+                if c.execute("SELECT count(*) FROM ws_mcp_codes WHERE wid=? AND client=? AND resource=?",(wid,self.client,self.resource)).fetchone()[0]>=MAX_PENDING:
                     result={"error":"temporarily_unavailable"}
                 else:
                     code=token("gwc_")
@@ -635,7 +650,7 @@ class WorkspaceAdapter:
             c.execute("DELETE FROM ws_mcp_codes WHERE code=?",(hashed,))
             c.execute("DELETE FROM ws_mcp_grants WHERE wid=? AND NOT EXISTS "
                       "(SELECT 1 FROM ws_mcp_members m WHERE m.family=ws_mcp_grants.id)",(r["wid"],))
-            if c.execute("SELECT count(*) FROM ws_mcp_grants WHERE wid=?",(r["wid"],)).fetchone()[0]>=12:
+            if c.execute("SELECT count(*) FROM ws_mcp_grants WHERE wid=? AND client=? AND resource=?",(r["wid"],self.client,self.resource)).fetchone()[0]>=12:
                 return None,"temporarily_unavailable"
             c.execute("INSERT INTO ws_mcp_profiles VALUES(?,?) ON CONFLICT(wid) DO NOTHING",(r["wid"],token("wgp_")))
             gid=c.execute("SELECT profile FROM ws_mcp_profiles WHERE wid=?",(r["wid"],)).fetchone()[0]
@@ -691,10 +706,10 @@ class WorkspaceAdapter:
     def manage(self,h):
         with self.db() as c:
             s=self.browser(h,c)
-        if not s:return self.login_page(h,ISSUER_PATH+"/manage")
+        if not s:return self.login_page(h,self.issuer_path+"/manage")
         with self.db(write=True) as c:
             s=self.browser(h,c)
-            if not s:return self.login_page(h,ISSUER_PATH+"/manage")
+            if not s:return self.login_page(h,self.issuer_path+"/manage")
             wid,_,members=s
             seen={}
             active=c.execute("SELECT id FROM ws_mcp_grants WHERE wid=? AND client=? AND resource=? LIMIT 12",
@@ -710,9 +725,10 @@ class WorkspaceAdapter:
             perms=html.escape(", ".join(s for s in SCOPES if s in seen[mid]))
             parts.append("<p><strong>"+label+"</strong>："+perms+"</p>"
                          '<button name="account_id" value="'+mid+'">仅撤销此邮箱的 AI 授权</button>')
-        return self.page(h,"管理工作区 AI 邮箱授权",
-             "<p>撤销一项不影响工作区的其他邮箱，也不影响原有办公邮箱插件。</p>"
-             '<form method="post" action="'+ISSUER_PATH+'/disconnect"><input type="hidden" name="nonce" value="'+nonce+'">'
+        label="原生 ChatGPT 多邮箱（只读）" if self.native else "桌面多邮箱工作区"
+        return self.page(h,"管理"+label+"授权",
+             "<p>这里只撤销"+label+"对此邮箱的权限。其他客户端的授权、同一工作区其他邮箱和原有办公邮箱插件均不受影响。</p>"+
+             '<form method="post" action="'+self.issuer_path+'/disconnect"><input type="hidden" name="nonce" value="'+nonce+'">'
              +("".join(parts) or "<p>没有有效的工作区 AI 授权。</p>")+'</form><p><a href="/">返回 Webmail</a></p>')
 
     def disconnect(self,h,q):
@@ -726,13 +742,18 @@ class WorkspaceAdapter:
             (wid,_,members),r=v
             if mid not in members or mid not in json.loads(r["candidates"])["accounts"]:
                 return self.err(h,403)
-            # Epoch change also prevents an old pending consent/code from
-            # resurrecting a member revoked on this browser settings page.
-            c.execute("""INSERT INTO ws_mcp_epochs VALUES(?,?,1)
-                         ON CONFLICT(wid,mid) DO UPDATE SET v=v+1""",(wid,mid))
-            c.execute("DELETE FROM ws_mcp_members WHERE wid=? AND mid=?",(wid,mid))
-            c.execute("DELETE FROM ws_mcp_consents WHERE nonce=?",(r["nonce"],))
-        h.send_bytes(303,b"","text/plain",{"Location":ISSUER_PATH+"/manage"},"no-store")
+            # Invalidate the outstanding selection form and any unspent code
+            # containing this member in this client, never another client's
+            # consent or existing grant. Credential rotation/unlink/logout
+            # still invalidate all affected clients via the existing triggers.
+            audience=(wid,self.client,self.resource)
+            for pending in c.execute("SELECT code,members FROM ws_mcp_codes WHERE wid=? AND client=? AND resource=?",audience).fetchall():
+                if any(x.get("mid")==mid for x in json.loads(pending["members"])):
+                    c.execute("DELETE FROM ws_mcp_codes WHERE code=?",(pending["code"],))
+            c.execute("DELETE FROM ws_mcp_consents WHERE wid=? AND client=? AND resource=?",audience)
+            c.execute("""DELETE FROM ws_mcp_members WHERE wid=? AND mid=? AND family IN
+                         (SELECT id FROM ws_mcp_grants WHERE wid=? AND client=? AND resource=?)""",(wid,mid,*audience))
+        h.send_bytes(303,b"","text/plain",{"Location":self.issuer_path+"/manage"},"no-store")
 
 
     def ref_mac(self,member,purpose,data):
@@ -892,6 +913,8 @@ class WorkspaceAdapter:
             name,args=p.get("name"),p.get("arguments",{})
             if not isinstance(name,str) or not isinstance(args,dict) or set(p)-{"name","arguments","_meta"}:
                 return self.err(h,400)
+            if self.native and not any(t["name"]==name for t in self.tools):
+                return self.err(h,400,"unknown_tool")
             rights=READ_RIGHTS.get(name,ACTION_SCOPE.get(name,()))
             whole=self.authenticate(h)
             if not whole:
@@ -965,17 +988,20 @@ class WorkspaceAdapter:
         path=p.path
         qr=lambda:parse_qs(p.query,keep_blank_values=True,strict_parsing=True,max_num_fields=16,errors="strict")
         get={
-            AS_PATH:lambda:h.send_json(200,self.meta()), PRM_PATH:lambda:h.send_json(200,self.prm()),
-            ISSUER_PATH+"/authorize":lambda:self.authorize(h,qr()),
-            ISSUER_PATH+"/manage":lambda:self.manage(h),
-            ISSUER_PATH+"/review-send":lambda:self.actions.review(h,qr()),
+            ("/.well-known/oauth-authorization-server"+self.issuer_path):lambda:h.send_json(200,self.meta()), self.metadata_path:lambda:h.send_json(200,self.prm()),
+            self.issuer_path+"/authorize":lambda:self.authorize(h,qr()),
+            self.issuer_path+"/manage":lambda:self.manage(h),
+            self.issuer_path+"/review-send":lambda:self.actions.review(h,qr()),
         }
         post={
-            ISSUER_PATH+"/consent":self.consent,ISSUER_PATH+"/token":self.exchange,
-            ISSUER_PATH+"/revoke":self.revoke,ISSUER_PATH+"/disconnect":self.disconnect,
-            ISSUER_PATH+"/confirm-send":self.actions.confirm,
+            self.issuer_path+"/consent":self.consent,self.issuer_path+"/token":self.exchange,
+            self.issuer_path+"/revoke":self.revoke,self.issuer_path+"/disconnect":self.disconnect,
+            self.issuer_path+"/confirm-send":self.actions.confirm,
         }
-        if path not in get and path not in post and path!=RESOURCE_PATH:return False
+        if self.native:
+            get.pop(self.issuer_path+"/review-send",None)
+            post.pop(self.issuer_path+"/confirm-send",None)
+        if path not in get and path not in post and path!=self.resource_path:return False
         h.workspace_record=None
         h.close_connection=True
         h.no_response_compression=True
@@ -987,7 +1013,7 @@ class WorkspaceAdapter:
         if (p.scheme or p.netloc or p.fragment or not h.is_https or
                 h.headers.get_all("Host",[]) not in ([self.app.DOMAIN],[self.app.DOMAIN+":443"])):
             self.err(h,403);return True
-        if p.query and path not in (ISSUER_PATH+"/authorize",ISSUER_PATH+"/review-send"):
+        if p.query and path not in (self.issuer_path+"/authorize",self.issuer_path+"/review-send"):
             self.err(h,400);return True
         if not self.http_slots.acquire(False):self.err(h,503,"busy");return True
         try:
@@ -995,9 +1021,9 @@ class WorkspaceAdapter:
             sources=h.headers.get_all("Origin",[])
             if h.command=="GET" and path in get:
                 get[path]()
-            elif h.command=="GET" and path==RESOURCE_PATH:
+            elif h.command=="GET" and path==self.resource_path:
                 self.err(h,405,"method_not_allowed",{"Allow":"POST"}) if self.authenticate(h) else self.unauthorized(h)
-            elif h.command=="POST" and path==RESOURCE_PATH:
+            elif h.command=="POST" and path==self.resource_path:
                 version=h.headers.get_all("MCP-Protocol-Version",[])
                 if sources not in ([],["https://chatgpt.com"]):self.err(h,403)
                 elif version and (len(version)!=1 or version[0] not in PROTO):self.err(h,400)
@@ -1025,14 +1051,24 @@ def attach(app):
         accounts=[x.strip() for x in os.environ.get("WORKSPACE_MAIL_MCP_ACCOUNTS","").split(",") if x.strip()],
         write=os.environ.get("WORKSPACE_MAIL_MCP_WRITE_ENABLED")=="1",
         send=os.environ.get("WORKSPACE_MAIL_MCP_SEND_ENABLED")=="1")
+    native=None
+    if os.environ.get("WORKSPACE_MAIL_NATIVE_READ_ENABLED")=="1":
+        native=WorkspaceAdapter(app,client=NATIVE_CLIENT,
+            redirect=os.environ.get("WORKSPACE_MAIL_NATIVE_REDIRECT_URI",""),
+            accounts=adapter.accounts,native=True)
     get0,post0=app.Handler.do_GET,app.Handler.do_POST
+    def dispatch(h):
+        p=urlsplit(h.path)
+        return adapter.dispatch(h,p) or (native is not None and native.dispatch(h,p))
     def get(h):
-        if not adapter.dispatch(h,urlsplit(h.path)):return get0(h)
+        if not dispatch(h):return get0(h)
     def post(h):
-        if not adapter.dispatch(h,urlsplit(h.path)):return post0(h)
+        if not dispatch(h):return post0(h)
     app.Handler.do_GET,app.Handler.do_POST=get,post
     marker='<div class="side-foot"><div class="who" title="$'+'{esc(me)}">$'+'{esc(me)}</div>'
     manage='<a class="source-link" href="/mail-workspace-oauth/manage" target="_blank" rel="noopener noreferrer">\u5de5\u4f5c\u533a AI \u90ae\u7bb1\u6388\u6743</a>'
+    if native is not None:
+        manage='<a class="source-link" href="/mail-workspace-oauth/manage" target="_blank" rel="noopener noreferrer">桌面多邮箱 · 工作区 AI 邮箱授权</a> · <a class="source-link" href="/mail-native-workspace-oauth/manage" target="_blank" rel="noopener noreferrer">原生 ChatGPT 多邮箱 · 只读授权</a>'
     if app.INDEX_HTML.count(marker)==1:
         app.INDEX_HTML=app.INDEX_HTML.replace(marker,marker+"<p>"+manage+"</p>",1)
     # The ten-mailbox UI appends optional disabled / aria attributes.
