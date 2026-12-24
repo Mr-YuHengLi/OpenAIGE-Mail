@@ -1,0 +1,8 @@
+/* Openaige Icon System v1 — 24 unit geometry, 20 CSS-pixel default */
+:root{--oa-icon-size:20px;--oa-icon-small:16px;--oa-icon-large:24px;--oa-icon-stroke:1.7;--oa-icon-color:currentColor}
+.oa-icon{display:block;flex:none;width:var(--oa-icon-size);height:var(--oa-icon-size);color:var(--oa-icon-color);stroke:currentColor;fill:none;stroke-width:var(--oa-icon-stroke);stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.oa-icon--small{width:var(--oa-icon-small);height:var(--oa-icon-small)}
+.oa-icon--large{width:var(--oa-icon-large);height:var(--oa-icon-large)}
+.oa-icon-button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;gap:8px;border-radius:12px;color:inherit;background:transparent;border:0;font:inherit;cursor:pointer}
+.oa-icon-button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.oa-icon-button:disabled{opacity:.45;cursor:default}
