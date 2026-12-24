@@ -1053,7 +1053,7 @@ body{color:var(--mail-ink);line-height:1.45}
 
 /* One keyboard/touch scroll area; keep the reader controls outside it. */
 .workspace.reading{min-block-size:0;overflow:hidden}
-.workspace.reading .detailpane{display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+.workspace.reading .detailpane{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;
  block-size:100%;max-block-size:100%;min-block-size:0;overflow:hidden}
 .workspace.reading #detailScroll{min-block-size:0;min-inline-size:0;overflow:auto;overscroll-behavior-y:contain;
  -webkit-overflow-scrolling:touch;scroll-padding-block:12px}
@@ -1066,6 +1066,237 @@ body{color:var(--mail-ink);line-height:1.45}
  #app.is-reading .shell:not(.phone-mailboxes){grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"main"}
  .translation-jump{min-height:44px}
 }
+
+/* Consistent reader chrome: one scrolling article, controls remain outside it. */
+.detailpane{min-height:0}
+.workspace.reading .detailpane>.readbar{grid-row:1}
+.workspace.reading .detailpane>.reader-languagebar{grid-row:2}
+.workspace.reading .detailpane>#detailScroll{grid-row:3}
+.workspace.reading .detailpane>#phoneReadActions{grid-row:4}
+
+.detailpane .detail-scroll{min-height:0;flex:1 1 auto;overflow-y:auto;overscroll-behavior-y:contain}
+.reader-languagebar[hidden],.phone-reader-tools[hidden],.reader-original-label[hidden],.mail-companion[hidden]{display:none!important}
+.reader-languagebar{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;padding:7px max(18px,env(safe-area-inset-right)) 8px max(18px,env(safe-area-inset-left));border-bottom:1px solid var(--oa-line);background:#fff;}
+.reader-segments{display:grid;grid-template-columns:1fr 1fr;width:min(238px,100%);flex:0 0 auto;gap:3px;padding:3px;background:#edf0f4;border-radius:11px}
+.reader-segments button{min-height:34px;padding:0 12px;color:var(--oa-meta);border-radius:8px;font-weight:600;font-size:13px;white-space:nowrap;outline-offset:1px}
+.reader-segments button[aria-pressed="true"]{color:var(--oa-ink);background:#fff;box-shadow:0 1px 4px #242b3b1a}
+.reader-segments button:disabled{cursor:wait;opacity:.7}
+.reader-languagebar .reader-translation-meta{max-width:100%;font-size:12px;line-height:1.35;color:var(--oa-meta)}
+.reader-languagebar .reader-translation-status{width:100%;max-width:720px;text-align:center;margin:0;padding:0;font-size:12px;}
+.reader-languagebar .reader-translation-empty{margin:0;padding:0;text-align:center}
+.detailpane #phoneReadActions{flex:none;display:block;position:relative;margin:0;padding:8px max(24px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));border-top:1px solid var(--oa-line);background:#fff}
+.detailpane #phoneReadActions .actions{display:flex;justify-content:space-around;gap:4px;max-width:590px;margin:0 auto;align-items:stretch;flex-wrap:nowrap}
+.detailpane #phoneReadActions .act-btn{flex:1 1 0;min-width:0;min-height:44px;padding:5px 7px;border:0;border-radius:10px;background:transparent;color:var(--oa-blue);font-size:12px;font-weight:580;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.detailpane #phoneReadActions .act-btn:hover{background:var(--oa-tint)}
+.detailpane #phoneReadActions .act-btn .ic{width:20px;height:20px;flex:0 0 auto}
+.detailpane #phoneReadActions .act-btn:disabled{color:var(--oa-faint);background:transparent}
+.detailpane #phoneReadActions .folder-readonly-note{font-size:13px;text-align:center;color:var(--oa-meta);padding:12px}
+.reader-original-label{font-size:13px;font-weight:600;color:var(--oa-meta);margin:16px 0 12px;padding-top:14px;border-top:1px solid var(--oa-line)}
+.detail .mail-companion{margin:0 0 20px;padding:0;border:0;background:transparent;border-radius:0}
+.detail .mail-companion h2{font-size:15px;color:var(--oa-meta);font-weight:650}
+.detail .mail-companion p{font-size:13px;margin:4px 0 14px;color:var(--oa-meta)}
+.detail .mail-companion .translation-jump{margin-top:8px;color:var(--oa-blue)}
+@media(max-width:899px){
+ #app.is-reading .readbar{padding-inline:max(13px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right))}
+ .reader-languagebar{gap:4px 8px;padding:5px max(14px,env(safe-area-inset-right)) 6px max(14px,env(safe-area-inset-left))}
+ .reader-segments{width:min(226px,100%)}
+ .reader-segments button{min-height:44px}
+ .reader-languagebar .reader-translation-meta{flex:1 0 100%;text-align:center;font-size:11px}
+ .reader-languagebar .reader-translation-status{font-size:12px;line-height:1.35}
+ .detailpane #phoneReadActions{padding:5px max(8px,env(safe-area-inset-right)) max(7px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+ .detailpane #phoneReadActions .actions{gap:2px;width:100%}
+ .detailpane #phoneReadActions .act-btn{flex-direction:column;font-size:10.5px;line-height:1.25;min-height:48px;gap:3px;padding:4px 2px}
+ .detailpane #phoneReadActions .act-btn .ic{width:21px;height:21px}
+ .detailpane #phoneReadActions .act-btn span{white-space:normal;text-align:center}
+}
+@media(prefers-reduced-motion:reduce){.detail{animation:none}}
+
+
+/* Unified light workspace. Keep existing navigation, API and responsive screen state. */
+:root{
+ --oa-paper:#ffffff;--oa-rail:#f4f5f7;--oa-ink:#21252b;--oa-meta:#68707c;
+ --oa-line:#e6e8ec;--oa-blue:#1264c2;--oa-tint:#edf4fe;--oa-tint-active:#e9f1fc;
+ --oa-r1:9px;--oa-r2:13px;--oa-r3:17px;
+}
+html,body{max-width:100%;overscroll-behavior:none}
+.shell{min-width:0;min-height:0;max-width:100%;background:var(--oa-rail)}
+.shell .sidebar,.workspace,.listpane,.rows,.folders,.topbar,.toolbar-controls{min-width:0;min-height:0}
+.shell .topbar{grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.shell .topbar .toolbar-controls{grid-column:2;justify-self:end}
+.shell .topbar .toolbar-current{font-size:13px;max-width:min(42vw,350px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shell .toolbar-more{min-height:40px;border-radius:10px}
+.shell .toolbar-more::before{border-radius:10px;background:#e9edf4}
+.shell .sidebar .folders{gap:3px;margin:0}
+.shell .sidebar .folder{width:100%;min-width:0;gap:11px}
+.shell .sidebar .folder .nm,.shell .folder-caption{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shell .sidebar .folder .badge{flex:none;font-size:12px;padding-inline:3px;white-space:nowrap}
+.shell .sidebar .member-entry .nm{font-size:13px;line-height:1.45;font-weight:620}
+.shell .sidebar .account-nav-label{font-size:12px;letter-spacing:0;color:var(--oa-meta)}
+.shell .sidebar .compose-btn{background:var(--oa-blue);color:#fff;font-size:14px;box-shadow:0 2px 8px #1264c220}
+.shell .sidebar .compose-btn:hover{background:#1056a5}
+.shell .workspace{border-color:var(--oa-line);box-shadow:0 1px 3px #21252b05}
+.shell .workspace .list-head{flex:0 0 auto;border-bottom:1px solid var(--oa-line)}
+.shell .list-head .list-title{gap:8px;min-width:0}
+.shell .list-title h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shell .list-title .count{flex:0 1 auto;min-width:0;font-size:12px}
+.shell .rows{min-height:0;overflow:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+.shell .row{border-color:var(--oa-line)}
+.shell .row-open{min-width:0}
+.shell .row .who,.shell .row .subj,.shell .row .snip{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.shell .row .who{font-weight:590}
+.shell .row.unread .who{font-weight:700}
+.shell .row .subj{font-weight:580}
+.shell .row.unread .subj{font-weight:690}
+.shell .row .date{font-weight:500;color:#68707c;white-space:nowrap}
+.shell .row .snip{color:#737b86}
+.shell .row .udot{width:7px;height:7px;background:var(--oa-blue)}
+.shell .row .row-owner{color:#68707c;font-size:11px;max-width:100%;font-weight:500}
+.shell .pager button,.shell .search-stop{min-height:42px}
+.shell .history-info{gap:8px;color:var(--oa-meta);border-color:var(--oa-line)}
+.shell .list-search .search{min-height:44px;padding:3px 10px;background:#f1f3f6;border-radius:12px}
+.shell .list-search .search input{min-width:0;font-size:14px}
+.shell .list-search .search:focus-within{background:white;border-color:#93b8e8}
+.shell .mail-list-note{color:var(--oa-meta);font-size:13px;overflow-wrap:anywhere}
+.mail-more[open],.account-sheet[open]{background:var(--oa-paper);border:1px solid var(--oa-line);border-radius:18px;overflow:hidden;max-width:calc(100% - 24px)}
+.mail-more-head,.account-sheet-head{min-height:56px;flex:none}
+.mail-more-body,.account-sheet-body{overscroll-behavior:contain;min-height:0}
+.mail-more-group h3{font-size:12px;font-weight:600;color:var(--oa-meta);text-transform:none;letter-spacing:0}
+.mail-more-item,.account-sheet-select{min-height:45px;border-radius:10px}
+.mail-more-item .ic,.account-sheet-select .ic{width:19px;height:19px;color:var(--oa-blue)}
+.mail-more-item:hover,.account-sheet-select:hover{background:var(--oa-tint)}
+.mail-more-item.danger,.mail-more-item.danger .ic{color:#85434a}
+.account-sheet-entry{gap:8px;border-color:var(--oa-line)}
+.account-sheet-select{padding:10px 6px}
+.account-sheet-select .avatar{width:36px;height:36px;font-size:14px}
+.account-sheet-select .account-meta{flex:1;min-width:0}
+.account-sheet-select b{overflow-wrap:anywhere;font-weight:650}
+.account-sheet-select small{font-size:12px;color:var(--oa-meta)}
+.account-sheet-remove{min-width:44px;min-height:44px;color:var(--oa-meta)}
+.account-sheet-add{min-height:46px;border-radius:12px;background:var(--oa-blue);color:white;font-weight:650}
+.account-sheet-add:hover{background:#1056a5}
+.account-sheet-add:disabled{background:#e5e9ee;color:#747a84}
+.account-sheet-search{min-height:44px;background:#f3f5f8;border-color:var(--oa-line);border-radius:11px}
+.account-sheet .mail-add-form .field input,.login .field input{min-height:45px;border-color:#dce1e7;border-radius:11px}
+.sheet .cfield,.sheet .sheet-head,.sheet .sheet-foot{border-color:var(--oa-line)}
+.sheet .sheet-head{min-height:62px;flex:none;gap:8px}
+.sheet .sheet-head .send{min-height:42px;border-radius:11px;font-weight:650;background:var(--oa-blue)}
+.sheet .sheet-head .cancel{min-height:44px;white-space:nowrap}
+.sheet .cfield{min-height:45px;gap:8px}
+.sheet .cfield input,.sheet .cfield select,.sheet .from-address{min-width:0;flex:1}
+.sheet .from-address{overflow-wrap:anywhere}
+.sheet .cbody{min-height:0;flex:1}
+.sheet .cbody textarea{line-height:1.62;min-height:0;resize:none}
+.sheet .sheet-foot{gap:8px;flex-wrap:wrap;min-height:53px}
+.sheet .sheet-foot .foot-btn{min-height:44px}
+.sheet .sheet-foot .att-names{min-width:0;overflow-wrap:anywhere}
+.login-wrap{min-height:100%;padding:24px;background:#f4f5f7}
+.login{width:min(100%,390px);padding:32px 28px;border-radius:22px;border-color:var(--oa-line);box-shadow:0 16px 54px #27364810}
+.login .brand{gap:10px;margin-bottom:24px}
+.login .brand .mark{width:49px;height:49px;border-radius:14px;background:var(--oa-tint);color:var(--oa-blue)}
+.login .brand h1{font-size:23px;letter-spacing:-.025em}
+.login .btn-primary{min-height:46px;background:var(--oa-blue);border-radius:12px}
+.login .btn-primary:hover{background:#1056a5}
+@media(min-width:900px){
+ .shell{grid-template-columns:clamp(205px,19vw,246px) minmax(0,1fr);grid-template-rows:58px minmax(0,1fr);gap:0 14px;padding:0 16px 12px;}
+ .shell .sidebar{padding:9px 2px 8px;border:0}
+ .shell .sidebar .folder{min-height:41px;padding-inline:11px;border-radius:9px}
+ .shell .sidebar .mailbox-children .folder{min-height:37px}
+ .shell .sidebar .mailbox-children{padding-inline-start:11px}
+ .shell .sidebar .compose-btn{min-height:44px;border-radius:12px;margin:4px 0 18px}
+ .shell .workspace{border-radius:16px}
+ .shell .workspace .list-head{padding-inline:22px}
+ .shell .workspace .list-title{height:58px}
+ .shell .row{padding-inline:18px}
+ .shell .row .row-open{min-height:53px;padding-block:8px;column-gap:12px}
+ .shell .row-owner{max-width:36%;overflow:hidden;text-overflow:ellipsis}
+ .sheet{width:min(100%,720px);max-width:720px;height:min(700px,calc(var(--compose-vh,100dvh) - 42px));border-radius:18px}
+ .sheet .cbody textarea{font-size:15px}
+ .account-sheet[open]{width:min(450px,calc(100vw - 40px))}
+}
+@media(min-width:900px) and (max-width:1130px){
+ .shell .row .row-open{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:5px 10px}
+ .shell .row .row-who{grid-column:1;grid-row:1}
+ .shell .row .date{grid-column:2;grid-row:1}
+ .shell .row .subjects{grid-column:1/-1;grid-row:2;padding-inline-start:14px}
+}
+@media(max-width:899px){
+ .shell{--mail-gutter:clamp(13px,4vw,18px);padding:0;background:#fff;grid-template-columns:minmax(0,1fr);grid-template-rows:calc(52px + env(safe-area-inset-top)) minmax(0,1fr) auto;grid-template-areas:"top" "main" "tools";gap:0}
+ .shell.phone-mailboxes{grid-template-rows:calc(61px + env(safe-area-inset-top)) minmax(0,1fr) auto}
+ .shell .topbar,.shell.phone-mailboxes .topbar{padding-inline:max(var(--mail-gutter),env(safe-area-inset-left)) max(8px,env(safe-area-inset-right));column-gap:5px;background:white}
+ .shell .topbar{grid-template-columns:minmax(0,1fr) auto}
+ .shell .topbar .toolbar-current{max-width:min(58vw,330px);font-size:12px}
+ .shell .topbar .mailboxes-back{min-height:44px!important;min-width:58px}
+ .shell.phone-mailboxes .sidebar{padding:2px max(var(--mail-gutter),env(safe-area-inset-right)) 10px max(var(--mail-gutter),env(safe-area-inset-left));scroll-padding-bottom:10px}
+ .shell.phone-mailboxes .folders .folder{min-height:47px;padding-inline:7px;border-radius:10px}
+ .shell.phone-mailboxes .folders .folder.on{background:var(--oa-tint)}
+ .shell.phone-mailboxes .folders .folder .ic{width:21px;height:21px;color:var(--oa-blue)}
+ .shell.phone-mailboxes .folders .account-nav-label{padding:12px 7px 4px;font-size:12px}
+ .shell.phone-mailboxes .mailbox-group+.mailbox-group{margin-top:6px}
+ .shell .workspace{border:0;border-radius:0;box-shadow:none}
+ .shell .list-head{padding-inline:max(var(--mail-gutter),env(safe-area-inset-left)) max(var(--mail-gutter),env(safe-area-inset-right))}
+ .shell .list-title{height:55px}
+ .shell .list-title h2{font-size:25px}
+ .shell .rows{padding-bottom:3px;scroll-padding-bottom:5px}
+ .shell .row,.shell .row.row-all{padding-inline:max(var(--mail-gutter),env(safe-area-inset-left)) max(var(--mail-gutter),env(safe-area-inset-right))}
+ .shell .row .row-open{min-height:66px;padding-block:10px;gap:4px 8px}
+ .shell .row .who{font-size:14.5px}
+ .shell .row .subj{font-size:14px;max-width:100%;white-space:nowrap}
+ .shell .row .subjects{align-items:flex-start;gap:2px;flex-direction:column;padding-inline-start:15px}
+ .shell .row .snip{line-height:1.38;font-size:12.5px;max-width:100%}
+ .shell .row .date{font-size:11px}
+ .shell .row-owner{max-width:42%;margin-inline-start:3px}
+ .shell .pager{padding-inline:var(--mail-gutter);justify-content:center;min-height:47px;gap:12px}
+ #app .phone-toolbar{position:relative;inset:auto;grid-area:tools;z-index:auto;display:flex;flex:none;align-items:center;justify-content:flex-end;min-height:54px;width:100%;padding:5px max(var(--mail-gutter),env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(var(--mail-gutter),env(safe-area-inset-left));background:var(--oa-paper);border-top:1px solid var(--oa-line)}
+ #app .phone-toolbar button{min-width:92px;min-height:44px;background:white;border:0;box-shadow:none;color:var(--oa-blue);font-size:14px;font-weight:650;padding-inline:8px}
+ #app .phone-toolbar button .ic{width:22px;height:22px}
+ #app.is-reading .shell:not(.phone-mailboxes){grid-template-rows:minmax(0,1fr);grid-template-areas:"main"}
+ #app.is-reading .phone-toolbar{display:none}
+ .mail-more[open],.account-sheet[open]{inset:auto max(8px,env(safe-area-inset-right)) max(7px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));width:auto;max-width:none;max-height:min(84dvh,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px));border-radius:17px}
+ .account-sheet-body,.mail-more-body{padding-inline:12px}
+ .sheet .sheet-head{min-height:57px;gap:4px;padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
+ .sheet .sheet-head .send,.sheet .sheet-head .cancel{min-height:44px}
+ .sheet .cfield input,.sheet .from-select,.sheet .cbody textarea,.account-sheet input,.login input{font-size:16px}
+ .sheet .sheet-foot{padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right));padding-bottom:max(7px,env(safe-area-inset-bottom))}
+ .login-wrap{padding:max(18px,env(safe-area-inset-top)) max(15px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(15px,env(safe-area-inset-left))}
+}
+@media(max-width:359px){
+ .shell .topbar .toolbar-current{max-width:53vw;font-size:11px}
+ .shell.phone-mailboxes .folders .folder{padding-inline:4px;gap:8px}
+ .shell .list-title h2{font-size:23px}
+ .shell .row-owner{max-width:33%;overflow:hidden;text-overflow:ellipsis}
+ .sheet .cfield label{font-size:12px}
+}
+
+
+/* The visual viewport may shrink below the height of all address fields while the keyboard is visible. */
+.compose-compact .sheet{height:min(100%,var(--compose-vh,100dvh));min-height:0}
+.compose-compact .sheet .sheet-head{min-height:48px;padding-block:2px}
+.compose-compact .sheet .cfields{flex:0 1 auto;min-height:0;max-height:clamp(66px,calc(var(--compose-vh,100dvh) * .30),210px);overflow-y:auto;overscroll-behavior-y:contain;scroll-padding:5px}
+.compose-compact .sheet .cbody{flex:1 1 auto;min-height:58px;padding-block:5px;overflow:hidden}
+.compose-compact .sheet .cbody textarea{min-height:44px;height:100%;overflow-y:auto}
+.compose-compact .sheet .sheet-foot{min-height:45px;padding-block:2px 4px}
+.compose-compact .sheet .sheet-foot .att-names{max-height:1.4em;overflow:hidden}
+
+/* Shared icon geometry and consistent selection on desktop and phone. */
+.shell .folders .ic,.shell .topbar .ic,.shell .readbar .ic,.shell .compose-btn .ic,
+.shell .phone-toolbar .ic,.detailpane #phoneReadActions .act-btn .ic,.mail-more-item .ic,
+.mail-more-head .icon-btn .ic,.account-sheet-head .icon-btn .ic,.sheet-head .send .ic,.sheet .foot-btn .ic{
+ width:20px;height:20px;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none
+}
+ .shell .sidebar .folders .folder>.ic,.shell.phone-mailboxes .folders .folder>.ic{width:20px;height:20px;stroke-width:1.7}
+.shell .sidebar .folders .member-entry>.branch-arrow,.shell.phone-mailboxes .folders .member-entry>.branch-arrow{width:14px;height:14px;stroke-width:1.7}
+.shell .topbar .topbrand .mark .ic{width:18px;height:18px}
+.shell .row .date .ic{width:14px;height:14px}
+.shell .toolbar-more .ic circle{fill:currentColor;stroke:none}
+.shell .sidebar .folders .folder[data-mailbox-folder],.shell.phone-mailboxes .folders .folder[data-mailbox-folder],
+.shell .sidebar .folders .unified-mailbox,.shell.phone-mailboxes .folders .unified-mailbox{
+ font-weight:550;color:var(--oa-ink)
+}
+.shell .sidebar .folders .folder.on,.shell.phone-mailboxes .folders .folder.on{
+ background:var(--oa-tint);color:var(--oa-blue);font-weight:620
+}
+.shell .sidebar .folders .folder.on .ic,.shell.phone-mailboxes .folders .folder.on .ic{color:var(--oa-blue)}
+
 </style></head><body>
 <div id="app"></div>
 <script>
@@ -1091,6 +1322,7 @@ const ICONS={
  restore:'<path d="M3 12a9 9 0 1 0 2.6-6.4"/><path d="M3 3v6h6"/>',
  unread:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+ note:'<path d="M6 3h9l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M15 3v5h4M8 12h7M8 16h7"/>',
  archive:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9m-10 4h6"/>',
  junk:'<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8Z"/><path d="M12 7.8v4.6m0 3.4v.1"/>',
  flagged:'<path d="M5 21V4m0 1c4-3 8 3 12 0v9c-4 3-8-3-12 0"/>',
@@ -1432,11 +1664,15 @@ function backMailList(){
  closeDetail(false)
 }
 function openMailHistory(){if(phoneMailMedia.matches)showPhoneMailboxes();else openMailAccounts()}
+let readerMutationTicket=null;
 function layoutReaderActions(){
- const phone=$("#phoneReadActions"),inline=$("#inlineReaderActions"),actions=$(".detailpane .actions");
- if(!actions||!phone||!inline)return;
- const dest=phoneMailMedia.matches?phone:inline;
- if(actions.parentElement!==dest)dest.append(actions)
+ const bar=$("#phoneReadActions");if(!bar)return;
+ bar.hidden=!bar.children.length;
+ const busy=!!(readerMutationTicket&&readerMutationTicket.key===curRef?.key&&readerMutationTicket.scope===scopeKey());
+ bar.querySelectorAll("button").forEach(b=>{b.disabled=busy})
+}
+function clearReaderChrome(){
+ for(const id of ["phoneReadActions","readerLanguageBar"]){const box=$("#"+id);if(box){box.replaceChildren();box.hidden=true}}
 }
 phoneMailMedia.addEventListener("change",()=>{
  if(!phoneMailMedia.matches&&phoneMailboxes){phoneMailboxes=false;phoneShellState();if(!$("#rows")?.children.length)listView()}
@@ -1628,7 +1864,8 @@ function shell(){closeMoreMail(false);++listEpoch;++detailEpoch;app.classList.re
    <header class="readbar"><button type="button" class="back" id="readBack" onclick="backMailList()">${ic("back")}<span class="read-back-label"></span></button>
     <div class="toolbar-controls reader-controls"><span class="toolbar-current"></span>
      <button type="button" class="toolbar-more" id="readerMoreTrigger" onclick="openMoreMail(this)" aria-haspopup="dialog" aria-controls="mailMore" aria-expanded="false" aria-label="更多" title="更多">${ic("more")}<span class="more-label">更多</span></button></div></header>
-   <div class="detail-scroll" id="detailScroll" tabindex="0" role="region" aria-label="邮件阅读区"></div><div class="phone-reader-tools" id="phoneReadActions"></div>
+   <div class="reader-languagebar" id="readerLanguageBar" role="group" aria-label="阅读语言" hidden></div>
+   <div class="detail-scroll" id="detailScroll" tabindex="0" role="region" aria-label="邮件阅读区"></div><div class="phone-reader-tools" id="phoneReadActions" role="group" aria-label="当前邮件操作" hidden></div>
   </section>
  </main>
  <footer class="phone-toolbar" aria-label="邮件操作">
@@ -1678,7 +1915,9 @@ function parseFolderCatalog(json){
    !folderRoles.has(row.role))continue;
   const standard=FOLDERS.find(([key])=>key===row.key);
   const role=standard?row.key:row.role;
-  seen.add(row.key);items.push({key:row.key,name:standard?standard[1]:row.name,role,icon:standard?standard[2]:folderIcons[role]})
+  // Cosmetic alias only: the opaque server key, role, folder authorization and read-only rules are unchanged.
+  const note=!standard&&role==="custom"&&row.name.trim().normalize("NFKC").toLowerCase()==="notes";
+  seen.add(row.key);items.push({key:row.key,name:standard?standard[1]:note?"备忘录":row.name,role,icon:standard?standard[2]:note?"note":folderIcons[role]})
  }
  return items
 }
@@ -1823,7 +2062,6 @@ function closeMoreMail(restore=true){
 }
 function mailMoreGroups(){
  const reading=$("#workspace")?.classList.contains("reading"),present=!!(cur&&curRef&&reading);
- const canWrite=present&&!allInbox&&fixedFolderKey(curRef.folder);
  const listOpen=!reading&&!phoneMailboxes;
  const groups=[];
  const choice=(label,icon,run,x={})=>({label,icon,run,...x});
@@ -1835,22 +2073,10 @@ function mailMoreGroups(){
   const autoLabel=!inZone?"自动翻译仅限 UTC+8":mailAutoDisabled(prefMember)?"开启自动翻译（本地）":"关闭自动翻译（本地）";
   session.push(choice(autoLabel,"globe",()=>changeLocalAutoPreference(prefMember),{disabled:!inZone}))
  }
- const ai=[...document.querySelectorAll(".side-foot a.source-link")].find(a=>a.getAttribute("href")==="/mail-workspace-oauth/manage");
- if(ai)session.push(choice(ai.textContent.trim(),"check",null,{href:ai.getAttribute("href")}));
+ // Authentication is initiated from the independent private plugin, not this normal mail menu.
  if(present){
   const operations=[];
-  if(allInbox)operations.push(choice("在所属邮箱打开","inbox",openInOwner));
-  else if(canWrite){
-   if(curRef.folder==="drafts"){
-    operations.push(choice("编辑草稿","draft",editDraft),choice("删除草稿","trash",()=>actOnOpen("delete_draft"),{danger:true}))
-   }else{
-    operations.push(choice("回复","reply",reply),choice("转发","forward",forward),choice("标为未读","unread",()=>actOnOpen("unread")));
-    if(curRef.folder==="trash")operations.push(choice("恢复邮件","restore",()=>actOnOpen("restore")),
-     choice("彻底删除","trash",()=>actOnOpen("delete"),{danger:true}));
-    else operations.push(choice("移到回收站","trash",()=>actOnOpen("trash"),{danger:true}))
-   }
-   if(mailTranslationText(cur)||opaqueMailTranslationRef(cur,curRef))operations.push(choice(mailTranslationActionLabel(),"globe",requestMailTranslation,{disabled:!!translationPending||!!mailManualPathCheck}))
-  }
+  // Current message operations live together in the visible reader footer.
   if($("#openMailAttachments a"))operations.push(choice("查看附件","clip",focusMailAttachments));
   if(operations.length)groups.push({label:"当前邮件",items:operations})
  }
@@ -1869,7 +2095,7 @@ function mailMoreGroups(){
   else batch.push(choice("移所选到回收站","trash",()=>act("trash"),{danger:true}));
   groups.push({label:"已选 "+selected.size+" 封",items:batch})
  }
- if(session.length)groups.push({label:"邮箱与授权",items:session});
+ if(session.length)groups.push({label:"邮箱设置",items:session});
  const project=[],source=document.querySelector(".source-list a.source-link");
  if(source)project.push(choice("源代码 · AGPL-3.0","globe",null,{href:source.getAttribute("href")}));
  project.push(choice(mailWorkspace?"退出所有邮箱":"退出登录","logout",logout));
@@ -1909,10 +2135,13 @@ function openMoreMail(button){
  })
 }
 function primaryReaderCommand(ref){
- if(allInbox)return `<button class="act-btn" type="button" onclick="openInOwner()">在所属邮箱打开</button>`;
- if(!fixedFolderKey(ref.folder))return `<span class="folder-readonly-note">仅查看，不更改邮件状态</span>`;
- return ref.folder==="drafts"?`<button type="button" class="act-btn" onclick="editDraft()">${ic("draft")}编辑草稿</button>`:
-  `<button type="button" class="act-btn" onclick="reply()">${ic("reply")}回复</button>`
+ const btn=(label,icon,call,title=label)=>`<button type="button" class="act-btn" onclick="${call}" aria-label="${title}" title="${title}">${ic(icon)}<span>${label}</span></button>`;
+ if(allInbox)return btn("在所属邮箱打开","inbox","openInOwner()");
+ if(!fixedFolderKey(ref.folder))return '<span class="folder-readonly-note">仅查看，不更改邮件状态</span>';
+ if(ref.folder==="drafts")return btn("删除草稿","trash","actOnOpen('delete_draft')")+btn("编辑草稿","draft","editDraft()");
+ const removal=ref.folder==="trash"?btn("彻底删除","trash","actOnOpen('delete')"):btn("删除","trash","actOnOpen('trash')","移到回收站");
+ const restore=ref.folder==="trash"?btn("恢复","restore","actOnOpen('restore')","恢复邮件"):"";
+ return removal+btn("未读","unread","actOnOpen('unread')","标为未读")+btn("回复","reply","reply()")+btn("转发","forward","forward()")+restore
 }
 
 /* ---------- list and stable message identity ---------- */
@@ -2063,14 +2292,23 @@ async function act(action,refs=null){
   listView(true)
  }catch(e){if(scope===scopeKey())toast(e.message)}
 }
-function actOnOpen(action){if(curRef)act(action,[curRef])}
+async function actOnOpen(action){
+ const ref=curRef,target=cur,scope=scopeKey();if(!ref||!target||!$("#workspace")?.classList.contains("reading"))return;
+ if(readerMutationTicket?.key===ref.key&&readerMutationTicket.scope===scope)return;
+ if(action==="trash"&&!confirm("将当前邮件移到其所属邮箱的回收站？"))return;
+ if(action==="delete_draft"&&!confirm("确定删除当前所属邮箱的草稿？"))return;
+ if(curRef!==ref||cur!==target||scope!==scopeKey())return;
+ // Permanent deletion remains protected by act()'s own explicit destructive-operation confirmation.
+ const ticket={key:ref.key,scope};readerMutationTicket=ticket;layoutReaderActions();
+ try{await act(action,[ref])}finally{if(readerMutationTicket===ticket){readerMutationTicket=null;layoutReaderActions()}}
+}
 /* ---------- detail ---------- */
 async function openMsg(ref,trackHistory=true){
  const workspace=$("#workspace"),scroll=$("#detailScroll");
  if(!workspace||!scroll||!ref||(!allInbox&&(ref.member!==activeMember||ref.folder!==folder)))return;
  if(!availableFolder(ref.member,ref.folder))return;
  rememberMailRows();if(trackHistory)phoneState("detail");
- $("#phoneReadActions")?.replaceChildren();
+ clearReaderChrome();
  const request=++detailEpoch,scope=scopeKey(),peek=allInbox||customFolderKey(ref.folder);
  cur=null;curUid=ref.uid;curRef=ref;resetMailTranslation();
  document.querySelectorAll(".row.active").forEach(r=>r.classList.remove("active"));
@@ -2091,8 +2329,8 @@ async function openMsg(ref,trackHistory=true){
 }
 function closeDetail(reset=false){
  const workspace=$("#workspace"),ref=curRef;if(!workspace)return;
- ++detailEpoch;cur=null;resetMailTranslation();workspace.classList.remove("reading");app.classList.remove("is-reading");
- if(reset){curUid=null;curRef=null;$("#detailScroll")?.replaceChildren();$("#phoneReadActions")?.replaceChildren()}
+ ++detailEpoch;cur=null;resetMailTranslation();clearReaderChrome();workspace.classList.remove("reading");app.classList.remove("is-reading");
+ if(reset){curUid=null;curRef=null;$("#detailScroll")?.replaceChildren()}
  else{
   if(ref)document.querySelector(`[data-mail-key="${ref.key}"]`)?.focus({preventScroll:true});
   const memo=mailPageMemo.get(listMemoKey());
@@ -2232,6 +2470,9 @@ function renderDetail(m,ref){
  const atts=(Array.isArray(m.attachments)?m.attachments:[]).filter(a=>a&&!a.cid&&Number.isSafeInteger(Number(a.idx))&&Number(a.idx)>=0);
  const owner=memberAccount(ref.member)?.email||"";
  const primary=primaryReaderCommand(ref),translation=readerTranslationMarkup(m,ref);
+ const lang=$("#readerLanguageBar"),actions=$("#phoneReadActions");
+ if(lang){lang.innerHTML=translation;lang.hidden=!translation}
+ if(actions){actions.innerHTML=primary?`<div class="actions">${primary}</div>`:"";actions.hidden=!primary}
  $("#detailScroll").innerHTML=`<article class="detail">
   <h1>${esc(m.subject)}</h1>
   <div class="sender">${avatarHTML(m.from)}
@@ -2239,25 +2480,24 @@ function renderDetail(m,ref){
     <div class="meta">${esc(email)} · 发给 ${esc(parseAddr(m.to).name||m.to)}${m.cc?` · 抄送 ${esc(m.cc)}`:""}</div>
     ${owner?`<div class="mail-owner">所属邮箱：${esc(owner)}</div>`:""}</div>
    <div class="when">${esc(fmtFull(m.date))}</div></div>
-  ${primary||translation?`<div class="reader-commands">
-   <div id="inlineReaderActions"><div class="actions">${primary}</div></div>${translation}</div>`:""}
+  <section id="mailCompanion" class="mail-companion" aria-labelledby="mailCompanionTitle" tabindex="-1" hidden>
+   <h2 id="mailCompanionTitle">中文译文</h2><p>机器译文供参考；完整原文、验证码与链接仍在下方。</p>
+   <div id="mailCompanionText" class="mbody mail-plain"></div>
+   <button type="button" class="translation-jump" onclick="chooseMailOriginal(true)">查看完整原文 ↓</button>
+  </section>
+  <p class="reader-original-label" id="readerOriginalLabel" hidden>原始邮件 · 保留完整内容与链接</p>
   <div id="mbody" role="region" aria-label="邮件原文" tabindex="-1"></div>
   ${atts.length?`<div class="attachs" id="openMailAttachments">${atts.map(a=>`
    <a class="attach" href="${esc(mailUrl("/api/attachment",ref,{idx:String(Number(a.idx))},true))}">${ic("file")}
     <span class="fn">${esc(a.filename)}</span><span class="sz">${esc(attachmentSize(a))}</span></a>`).join("")}</div>`:""}
-  <section id="mailCompanion" class="mail-companion" aria-labelledby="mailCompanionTitle" tabindex="-1" hidden>
-   <h2 id="mailCompanionTitle">中文译文</h2><p>译文供参考，验证码和链接请以原文为准。</p>
-   <div id="mailCompanionText" class="mbody mail-plain"></div>
-   <button type="button" class="translation-jump" onclick="jumpToMailSection('mbody')">返回原文 ↑</button>
-  </section>
  </article>`;
  renderMailBody(m,ref);layoutReaderActions();paintMailTranslation();$("#detailScroll").scrollTop=0;
  syncLocalReaderTranslation(m,ref)
 }
-let showingZh=false,mailTranslatedText="",mailTranslationStatus="",mailTranslationRetry=false;
+let showingZh=false,mailTranslatedText="",mailTranslationStatus="",mailTranslationRetry=false,mailReaderChoice="auto";
 function resetMailTranslation(){
  translationPending?.controller?.abort();
- showingZh=false;translationPending=null;mailTranslatedText="";mailTranslationStatus="";mailTranslationRetry=false;
+ showingZh=false;translationPending=null;mailTranslatedText="";mailTranslationStatus="";mailTranslationRetry=false;mailReaderChoice="auto";
  mailReadCapability=null;mailManualPathCheck=null;mailAutoAttempted=false;mailTranslationEngine=""
 }
 function mailTranslationText(m){
@@ -2266,50 +2506,45 @@ function mailTranslationText(m){
 function mailTranslationAllowed(ref){
  return !!ref&&(fixedFolderKey(ref.folder)||customFolderKey(ref.folder))&&(!allInbox||!!(ref.member&&memberAccount(ref.member)&&opaqueMailTranslationRef(cur,ref)))
 }
-function mailTranslationActionLabel(){
- return (translationPending||mailManualPathCheck)?"正在翻译…":showingZh?"收起译文":mailTranslatedText?"展开译文":
-  mailTranslationRetry?"重试翻译":"翻译成中文"
-}
 function readerTranslationMarkup(m,ref){
- if(!mailTranslationAllowed(ref))return '<p class="reader-translation-empty">当前邮箱视图暂不支持翻译，已保留原文。</p>';
- if(!mailTranslationText(m)&&!opaqueMailTranslationRef(m,ref))return '<p class="reader-translation-empty">没有可翻译的正文，已保留原文。</p>';
- return `<div class="reader-translation">
-  <button type="button" class="reader-translation-action" id="mailTranslateToggle"
-    aria-controls="mailCompanion" aria-expanded="false" aria-describedby="mailTranslateMeta" onclick="requestMailTranslation()">${ic("globe","ic sm")}<span></span></button>
-  <button type="button" id="mailTranslationJump" class="translation-jump" hidden onclick="jumpToMailSection('mailCompanion')">查看译文 ↓</button>
-  <span class="reader-translation-meta" id="mailTranslateMeta"></span>
-  <p class="reader-translation-status" id="mailTranslateStatus" role="status" hidden></p>
- </div>`
+ if(!mailTranslationAllowed(ref))return '<p class="reader-translation-empty">当前视图仅支持原文</p>';
+ if(!mailTranslationText(m)&&!opaqueMailTranslationRef(m,ref))return '<p class="reader-translation-empty">没有可翻译正文 · 原文保留</p>';
+ return `<div class="reader-segments" role="group" aria-label="切换阅读语言">
+  <button id="mailOriginalToggle" type="button" aria-pressed="true" aria-controls="mbody" onclick="chooseMailOriginal(false)">原文</button>
+  <button id="mailTranslateToggle" type="button" aria-pressed="false" aria-controls="mailCompanion" aria-describedby="mailTranslateMeta" onclick="requestMailTranslation()">中文</button>
+ </div>
+ <span class="reader-translation-meta" id="mailTranslateMeta"></span>
+ <p class="reader-translation-status" id="mailTranslateStatus" role="status" hidden></p>`
 }
-function jumpToMailSection(id){
- const section=$("#"+id);if(!section||section.hidden)return;
- section.focus({preventScroll:true});section.scrollIntoView({block:"start"})
+function resetMailReaderScroll(){const sc=$("#detailScroll");if(sc)sc.scrollTop=0}
+function chooseMailOriginal(focus=false){
+ if(!cur||!curRef)return;
+ mailReaderChoice="original";showingZh=false;paintMailTranslation();
+ if(focus)$("#mbody")?.focus({preventScroll:true});
+ resetMailReaderScroll()
 }
 function paintMailTranslation(){
- const action=$("#mailTranslateToggle"),meta=$("#mailTranslateMeta"),status=$("#mailTranslateStatus");
- const section=$("#mailCompanion"),companion=$("#mailCompanionText"),jump=$("#mailTranslationJump");
- if(!action||!meta||!status||!section||!companion||!jump)return;
- // Never replace or remount the original, even if an automatic translation resolves later.
- if(showingZh&&companion.textContent!==mailTranslatedText)companion.textContent=mailTranslatedText;
- section.hidden=!showingZh;jump.hidden=!showingZh;action.setAttribute("aria-expanded",String(showingZh));
- action.querySelector("span").textContent=mailTranslationActionLabel();
+ const action=$("#mailTranslateToggle"),original=$("#mailOriginalToggle"),meta=$("#mailTranslateMeta"),status=$("#mailTranslateStatus");
+ const section=$("#mailCompanion"),companion=$("#mailCompanionText"),originalLabel=$("#readerOriginalLabel");
+ if(!action||!original||!meta||!status||!section||!companion||!originalLabel)return;
+ // The complete sanitized original DOM remains mounted and readable under the optional Chinese translation.
+ if(mailTranslatedText&&companion.textContent!==mailTranslatedText)companion.textContent=mailTranslatedText;
+ const translatedView=!!(showingZh&&mailTranslatedText);
+ section.hidden=!translatedView;originalLabel.hidden=!translatedView;
+ action.setAttribute("aria-pressed",String(translatedView));original.setAttribute("aria-pressed",String(!translatedView));
  action.disabled=!!translationPending||!!mailManualPathCheck;
  const cap=currentLocalReaderCapability();
- meta.textContent=showingZh?(mailTranslationEngine==="local"?"本地译文附在原文之后":"外部译文附在原文之后"):
-  mailTranslatedText?"当前显示原文":cap?.ready?"本地翻译 · 不外发":
-  !cap&&opaqueMailTranslationRef(cur)?"检查本地翻译可用性":"外部翻译 · 逐封确认";
- const note=translationPending?(translationPending.engine==="local"?"正在本地翻译，原文仍可阅读。":"正在翻译，原文仍可阅读。"):mailTranslationStatus;
+ meta.textContent=translatedView?(mailTranslationEngine==="local"?"机器译文 · 本地":"机器译文 · 外部授权"):
+  mailTranslatedText?"可切换中文 · 保留原文":cap?.ready?"本地翻译 · 不外发":
+  !cap&&opaqueMailTranslationRef(cur)?"检查本地翻译":"外部翻译 · 需确认";
+ const note=translationPending?(translationPending.engine==="local"?"正在本地翻译，原文仍可阅读。":"正在翻译，原文仍可阅读。"):mailManualPathCheck?"正在检查翻译服务…":mailTranslationStatus;
  status.hidden=!note;status.textContent=note
 }
 async function requestMailTranslation(){
  const ref=curRef,target=cur,text=mailTranslationText(target);
  if(!target||!mailTranslationAllowed(ref)||(!text&&!opaqueMailTranslationRef(target,ref))||translationPending||mailManualPathCheck)return;
- if(showingZh){
-  showingZh=false;paintMailTranslation();return
- }
- if(mailTranslatedText){
-  showingZh=true;paintMailTranslation();return
- }
+ mailReaderChoice="zh";
+ if(mailTranslatedText){showingZh=true;paintMailTranslation();resetMailReaderScroll();return}
  if(opaqueMailTranslationRef(target,ref)){
   const preparing={};mailManualPathCheck=preparing;paintMailTranslation();
   const cap=await probeLocalMailTranslation(ref.member);
@@ -2329,7 +2564,7 @@ async function requestMailTranslation(){
   if(!active())return;
   const translated=typeof d?.translated==="string"?d.translated:"";
   if(translated.trim()&&translated.trim()!==text.trim()){
-   mailTranslatedText=translated;mailTranslationEngine="external";showingZh=true
+   mailTranslatedText=translated;mailTranslationEngine="external";showingZh=mailReaderChoice!=="original";if(showingZh)resetMailReaderScroll()
   }else{
    const note=typeof d?.note==="string"?d.note.trim():"";
    mailTranslationStatus=note.slice(0,200)||"未返回可用译文，原文已保留。";
@@ -2467,7 +2702,7 @@ async function runLocalReaderTranslation(m,ref,automatic){
   if(!apply())return;
   const translated=d?.status==="translated"&&d.source==="en"&&d.target===MAIL_LOCAL_TARGET&&typeof d.text==="string"?d.text:"";
   if(translated.trim()&&translated.trim()!==mailTranslationText(m).trim()){
-   mailTranslatedText=translated;mailTranslationEngine="local";showingZh=true
+   mailTranslatedText=translated;mailTranslationEngine="local";showingZh=mailReaderChoice!=="original"&&(!automatic||($("#detailScroll")?.scrollTop||0)<8);if(showingZh&&!automatic)resetMailReaderScroll()
   }else if(d?.status==="not_needed"){
    mailTranslationStatus="未检测到需要翻译的英文，已保留原文。"
   }else{
@@ -2553,6 +2788,7 @@ function updateComposeControls(){
 }
 function refreshComposeViewport(){const ov=$("#composeOverlay"),v=window.visualViewport;if(!ov||!v)return;
  ov.style.setProperty("--compose-vh",Math.round(v.height)+"px");
+ ov.classList.toggle("compose-compact",v.height<450);
  ov.style.setProperty("--compose-y",Math.max(0,Math.round(v.offsetTop))+"px")
 }
 window.visualViewport?.addEventListener("resize",refreshComposeViewport);
