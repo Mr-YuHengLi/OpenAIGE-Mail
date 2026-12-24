@@ -53,7 +53,11 @@ class Native(unittest.TestCase):
         st,h,x=self.h.request("GET",NATIVE_ISSUER+"/manage",cookie=self.cookie);self.assertEqual(st,200)
         self.assertIn("管理原生 ChatGPT 多邮箱（只读）授权",x)
         st,_,desktop=self.h.request("GET",ISSUER_PATH+"/manage",cookie=self.cookie);self.assertEqual(st,200);self.assertIn("管理桌面多邮箱工作区授权",desktop)
-        _,_,landing=self.h.request("GET","/",cookie=self.cookie);self.assertIn(NATIVE_ISSUER+"/manage",landing);self.assertIn(ISSUER_PATH+"/manage",landing)
+        # The normal mail UI no longer advertises AI authorization. The two private,
+        # authenticated management endpoints above still exist and are isolated.
+        st,_,landing=self.h.request("GET","/",cookie=self.cookie);self.assertEqual(st,200)
+        self.assertNotIn("工作区 AI 邮箱授权",landing)
+        self.assertNotIn(NATIVE_ISSUER+"/manage",landing);self.assertNotIn(ISSUER_PATH+"/manage",landing)
         nonce=re.search('name="nonce" value="([^"]+)"',x)[1]
         st,_,_=self.h.form(NATIVE_ISSUER+"/disconnect",{"nonce":nonce,"account_id":self.members[A]},cookie=self.cookie,origin=ORIGIN);self.assertEqual(st,303)
         self.assertEqual(self.read(n["access_token"])[0],401);self.assertEqual(self.exchange(n2)[0],400)
