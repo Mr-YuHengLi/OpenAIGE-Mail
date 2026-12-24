@@ -1,0 +1,29 @@
+Openaige client-side translation language pack, English to Simplified Chinese.
+Third-party upstream artifacts are unchanged. Openaige worker and client
+integration are separate software. Upstream artifacts are under MPL-2.0;
+see LICENSE-MPL-2.0.txt.
+
+Bergamot Translator v0.4.5+321be8a, Mozilla/Bergamot contributors.
+engine.js and bergamot-translator-worker.wasm are verbatim runtime assets:
+https://github.com/mozilla/translate/tree/14fdf57e323e532c3e11c75618e676c96d93df00/js
+Corresponding source, version-pinned submodules, and upstream license notices:
+https://github.com/browsermt/bergamot-translator/tree/321be8ae0486de3af67307c4cb2e005994593597
+Source is downloadable without charge; the README describes the WASM build.
+
+Mozilla Firefox Translations English to zh-Hans base model v2.0 (cjk_split_vocab).
+Four compressed files exactly match the archived project model:
+https://github.com/mozilla/firefox-translations-models/tree/e7957fc407441a5e3e35bbcbf9d60d9b35764618/models/base/enzh
+Public registry and model training pipeline:
+https://github.com/mozilla/translations
+https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json
+Weights MPL-2.0 clarification:
+https://github.com/mozilla/translations/pull/1454
+No weights changed. Compressed file SHA-256 matched upstream Git LFS object IDs,
+and uncompressed weight SHA-256 matched official registry.
+
+No Mozilla, Firefox, or Google endorsement is claimed. Machine translation can
+be wrong. The original email remains intact. Inference occurs on-device; no
+email content is sent to Mozilla, external services or an Openaige translation
+server by this translation implementation. Only the fixed language pack is
+downloaded after explicit installation. Cache stores static model files only,
+not email or translation contents.
