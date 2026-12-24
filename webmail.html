@@ -2684,7 +2684,7 @@ async function loadFolderCatalog(member,refresh=false){
   const items=parseFolderCatalog(data);
   folderCatalogs.set(member,{state:"ready",items});
   if(!allInbox&&activeMember===member&&customFolderKey(folder)&&!items.some(x=>x.key===folder)){
-   folderSnapshot=null;mailPageMemo.delete(listMemoKey());closeDetail(true);rowRefs.clear();selected.clear();
+   folderSnapshot=null;mailPageMemo.delete(listMemoKey());closeDetail(true);rowRefs.clear();setMailSelection(false,false);
    ++listEpoch;
    const rows=$("#rows");if(rows)rows.innerHTML=`<div class="empty"><p>此信箱已不在列表中，请选一个可用信箱。</p></div>`;
    const pg=$("#pager");if(pg){pg.style.display="none";pg.replaceChildren()}
@@ -2764,8 +2764,8 @@ function renderFolders(){
  if(title){title.textContent=label;title.title=label}
  if(back){back.title=label;const t=back.querySelector(".read-back-label");if(t)t.textContent=label}
 }
-function clearSearch(focus=true){if(allInbox)return;query="";page=1;selected.clear();closeDetail(true);const q=$("#q");q.value="";$("#searchBox").classList.remove("has");if(focus)q.focus({preventScroll:true});listView(true)}
-function doSearch(){if(allInbox)return;const q=$("#q");query=q.value.trim();page=1;selected.clear();closeDetail(true);q.blur();listView(true)}
+function clearSearch(focus=true){if(allInbox)return;query="";page=1;setMailSelection(false,false);closeDetail(true);const q=$("#q");q.value="";$("#searchBox").classList.remove("has");if(focus)q.focus({preventScroll:true});listView(true)}
+function doSearch(){if(allInbox)return;const q=$("#q");query=q.value.trim();page=1;setMailSelection(false,false);closeDetail(true);q.blur();listView(true)}
 
 /* Single context menu, no feature is enabled by its presentation. */
 let mailSelectMode=false, searchShown=false, menuOrigin=null, translationPending=null;
@@ -2787,12 +2787,13 @@ function hideMailSearch(){
 }
 function setMailSelection(on,focus=true){
  const workspace=$("#workspace");
- if(!workspace||allInbox||!fixedFolderKey(folder)||phoneMailboxes||workspace.classList.contains("reading"))return;
+ if(on&&(!workspace||allInbox||!fixedFolderKey(folder)||phoneMailboxes||workspace.classList.contains("reading")))return;
  const focusedCheck=document.activeElement?.closest(".sel-btn");
  mailSelectMode=!!on;
+ if(!on){cancelMailRowHold(true);selected.clear()}
+ if(!workspace)return;
  workspace.classList.toggle("is-selecting",mailSelectMode);
  if(!on){
-  selected.clear();
   workspace.querySelectorAll(".row.picked").forEach(el=>{
    el.classList.remove("picked");const b=el.querySelector(".sel-btn");
    if(b){b.setAttribute("aria-pressed","false");b.setAttribute("aria-label","选择邮件");b.title="选择"}
@@ -2948,10 +2949,11 @@ async function listView(force=false){
     page=1;combinedSnapshot="";listView(true);return
    }
    if(!all&&p>1&&e.status===409&&e.code==="folder_snapshot_expired"){
-    page=1;folderSnapshot=null;pendingPageScroll=null;selected.clear();mailPageMemo.delete(listMemoKey());
+    page=1;folderSnapshot=null;pendingPageScroll=null;setMailSelection(false,false);mailPageMemo.delete(listMemoKey());
     applyListScroll(0);toast("这个信箱有更新，已回到第一页。");listView(true);return
    }
   if(e.status===401&&e.message==="未登录"){clearWorkspaceView();return}
+  setMailSelection(false,false);
   const note=$("#mailListNote");if(note)note.hidden=true;
    const explanation=e.code==="folder_list_unavailable"?"暂时无法读取这个信箱，请重试。":
     e.code==="workspace_changed"?"邮箱会话已变化，请重新打开所属邮箱。":e.message;
@@ -3044,13 +3046,16 @@ function renderList(d,member,all){
   if(!ref||(all&&m.folder&&m.folder!=="inbox"))return null;
   return {message:m,ref}
  }).filter(Boolean);
- const liveValidity=new Set(norm.map(x=>x.ref.validity));
+ const liveValidity=new Set(norm.map(x=>x.ref.validity)),hadSelection=selected.size>0;
  if(mailWorkspace&&!all){
   const current=cleanUid(d.uid_validity);
   for(const [key,ref] of selected)
    if(ref.member!==member||ref.folder!==folder||current&&ref.validity!==current||!current&&liveValidity.size&&!liveValidity.has(ref.validity))
     selected.delete(key)
  }
+ // A refresh may invalidate every selected UID or establish that the mailbox/search is empty.
+ // Keep valid cross-page picks, but never leave an empty selection UI after losing actual picks.
+ if(hadSelection&&(!selected.size||!all&&!norm.length&&(Number(d.total)===0||raw.length>0)))setMailSelection(false,false);
  rowRefs=new Map(norm.map(x=>[x.ref.key,x.ref]));
  $("#folderCount").textContent=all?(total?`${total} 封近期邮件`:""):query?`找到 ${total} 封`:(total?`${total} 封`:"");
  renderSelbar();
@@ -3070,7 +3075,7 @@ function renderList(d,member,all){
  if(mailSelectMode)rows.querySelectorAll(".row:has(>.sel-btn)>.row-open").forEach(b=>b.setAttribute("aria-pressed",String(b.closest(".row").classList.contains("picked"))));
  rows.onclick=e=>{
   const select=e.target.closest("[data-select-mail]"),open=e.target.closest("[data-mail-key]");
-  if(select){const ref=rowRefs.get(select.dataset.selectMail);if(ref&&!allInbox&&fixedFolderKey(ref.folder))toggleSel(ref,select)}
+  if(select){const ref=rowRefs.get(select.dataset.selectMail);if(ref&&mailSelectMode&&!allInbox&&fixedFolderKey(ref.folder))toggleSel(ref,select)}
    else if(open){
     const ref=rowRefs.get(open.dataset.mailKey);if(!ref)return;
     const check=open.closest(".row")?.querySelector(".sel-btn");
@@ -3100,6 +3105,9 @@ function toggleSel(ref,button){
  button.title=next?"取消选择":"选择";
  const row=button.closest(".row");row?.classList.toggle("picked",next);
  if(mailSelectMode)row?.querySelector(".row-open")?.setAttribute("aria-pressed",String(next));
+ // Entering via the explicit menu may legitimately start empty; removing the FINAL
+ // selected message is a different action and restores the ordinary inbox immediately.
+ if(!next&&!selected.size){setMailSelection(false);return}
  renderSelbar()
 }
 async function act(action,refs=null){
@@ -3116,7 +3124,7 @@ async function act(action,refs=null){
  try{
   await scopedMailApi("/api/action",{method:"POST",body:JSON.stringify(body)},head.member);
   if(scope!==scopeKey()||folder!==head.folder)return;
-  selected.clear();
+  setMailSelection(false,false);
   if(curRef&&items.some(r=>r.key===curRef.key)&&action!=="read"&&action!=="unread")closeDetail(true);
   toast(action==="trash"?"已移到回收站":action==="delete"?"已彻底删除":action==="restore"?"已恢复":"已完成");
   listView(true)

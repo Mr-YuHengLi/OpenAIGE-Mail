@@ -1,6 +1,6 @@
 """Validated address and bounded RFC Message-ID fields for browser compose."""
 import re
-from email.errors import NonASCIILocalPartDefect
+from email.errors import MessageError, NonASCIILocalPartDefect
 
 # Conservative dot-atom subset. Invalid legacy identifiers are ignored on read.
 _ID = re.compile(r"<[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+(?:\.[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+)*@[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+(?:\.[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+)*>")
@@ -8,23 +8,38 @@ def ids(value):
     if not isinstance(value,str) or len(value)>65536:
         return []
     result=[]
+    seen=set()
     for token in value.split():
-        if len(token)<=998 and _ID.fullmatch(token) and token not in result:
+        if len(token)<=998 and _ID.fullmatch(token) and token not in seen:
+            seen.add(token)
             result.append(token)
     return result
 
 def addresses(msg, name):
     try:
-        h=msg[name]
+        headers=msg.get_all(name,[])
+        if len(headers)!=1:return []
+        h=headers[0]
         if not h or any(not isinstance(defect,NonASCIILocalPartDefect) for defect in h.defects):return []
         return [a.addr_spec for a in h.addresses if a.username and a.domain and not any(ord(c)<32 or ord(c)==127 for c in a.addr_spec)]
-    except (AttributeError,ValueError,TypeError):
+    except (AttributeError,ValueError,TypeError,IndexError,RecursionError,MessageError):
+        return []
+
+def _thread_ids(msg, name):
+    # Headerregistry parses fields lazily. Even malformed Message-ID values
+    # can throw IndexError on Python 3.12. Read the raw unfolded-safe ID
+    # tokens instead; invalid/duplicate optional metadata must not hide mail.
+    try:
+        raw=[value for key,value in msg.raw_items() if key.lower()==name.lower()]
+        if len(raw)!=1:return []
+        return ids(raw[0])
+    except (AttributeError,ValueError,TypeError,IndexError,RecursionError,MessageError):
         return []
 
 def read_fields(msg, draft=False):
-    ref=ids(str(msg.get("References","")))
-    parent=ids(str(msg.get("In-Reply-To","")))
-    mid=ids(str(msg.get("Message-ID","")))
+    ref=_thread_ids(msg,"References")
+    parent=_thread_ids(msg,"In-Reply-To")
+    mid=_thread_ids(msg,"Message-ID")
     return {"replyToAddresses":addresses(msg,"Reply-To"),"fromAddresses":addresses(msg,"From"),
             "toAddresses":addresses(msg,"To"),"ccAddresses":addresses(msg,"Cc"),
             "bcc":", ".join(addresses(msg,"Bcc")) if draft else "",

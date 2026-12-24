@@ -26,6 +26,10 @@ HEADER_FIELDS = "HEADER.FIELDS (FROM TO CC BCC REPLY-TO SUBJECT DATE MESSAGE-ID 
 INLINE_IMAGES = {"image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/avif"}
 _ENCODINGS = {"base64", "quoted-printable", "7bit", "8bit", "binary"}
 _SECTION = re.compile(rb"BODY\[[^\]\r\n]*\](?:<[0-9]{1,10}>)?", re.I)
+# A HEADER.FIELDS response is a named set of header fields, not a body
+# section path. Providers may echo those names in a different order/case.
+_HEADER_FIELDS_KEY = re.compile(rb"BODY\[HEADER\.FIELDS \(([^()]*)\)\](<[0-9]{1,10}>)?\Z")
+_HEADER_FIELD_NAME = re.compile(rb"[A-Z0-9-]{1,64}\Z")
 _ATOM = re.compile(rb'[^ \t()\r\n"{}\x00]+')
 _QUOTED = re.compile(rb'[^"\\\r\n]*')
 _MARKER = re.compile(rb"\{([0-9]{1,10})\+?\}\Z")
@@ -129,6 +133,23 @@ def _parse(data, limit):
     return stack[0]
 
 
+def _canonical_fetch_key(value):
+    key = b" ".join(value.upper().split())
+    match = _HEADER_FIELDS_KEY.fullmatch(key)
+    if not match:
+        return key
+    fields = []
+    for token in match.group(1).split():
+        # RFC header field names are astrings; allow a quoted name only when
+        # its complete content is a valid simple header name. No escapes.
+        if token.startswith(b'"') and token.endswith(b'"'):
+            token = token[1:-1]
+        _require(_HEADER_FIELD_NAME.fullmatch(token))
+        fields.append(token)
+    _require(fields and len(fields) == len(set(fields)))
+    return b"BODY[HEADER.FIELDS (" + b" ".join(sorted(fields)) + b")]" + (match.group(2) or b"")
+
+
 def _fetch(conn, uid, guard, section=None, offset=0, count=0):
     if section is None:
         spec, keys, budget = "BODYSTRUCTURE", {b"BODYSTRUCTURE"}, MAX_STRUCTURE
@@ -139,6 +160,7 @@ def _fetch(conn, uid, guard, section=None, offset=0, count=0):
         if offset == 0:
             keys.add(base.encode("ascii"))
         budget = count + 8192
+    keys = {_canonical_fetch_key(value) for value in keys}
     _guard(guard)
     try:
         status, data = conn.uid("FETCH", uid, "(UID " + spec + ")")
@@ -155,7 +177,7 @@ def _fetch(conn, uid, guard, section=None, offset=0, count=0):
         for j in range(0, len(fields), 2):
             name = fields[j]
             _require(isinstance(name, bytes))
-            name = b" ".join(name.upper().split())
+            name = _canonical_fetch_key(name)
             _require(name not in record and (name in keys or name in (b"UID", b"FLAGS", b"MODSEQ")))
             record[name] = fields[j + 1]
         targets = keys.intersection(record)
