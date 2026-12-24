@@ -2,6 +2,12 @@
 
 一个可自托管的多邮箱 Webmail。电脑和手机使用同一套工作台，不用手填 IMAP / SMTP 地址。
 
+**Self-hosted, multi-provider webmail for personal and custom-domain inboxes.** Manage up to ten mailboxes in a browser workspace, load mail on demand, and choose your provider without manually configuring IMAP/SMTP hosts. Optional private AI integration uses explicit mailbox-by-mailbox authorization.
+
+[快速开始 / Quick start](#快速启动) · [AI 自托管连接包 / Private AI connector](integrations/self-hosted-plugin/README.md) · [English overview](#english-overview) · [Report an issue](https://github.com/Mr-YuHengLi/OpenAIGE-Mail/issues)
+
+> **当前发行状态：** Webmail 与自托管连接包已公开开源；ChatGPT 商店版尚未上架。独立的第一方 [OpenAIGE Mail Workflows](public-workflow/) 是公开源码候选，提供事项和跟进提纲，不连接第三方信箱，也不发送邮件。请勿将源码下载、自托管连接或私用插件视为官方商店安装。
+
 [反馈问题](https://github.com/Mr-YuHengLi/OpenAIGE-Mail/issues) · [GNU AGPL v3](LICENSE)
 
 ![桌面统一收件箱演示，列表逐条显示邮件所属邮箱](docs/screenshots/desktop-workspace.png)
@@ -82,6 +88,18 @@ python -B -m unittest discover -q
 长驻网页从旧版本升级时，请先保存草稿后手动刷新一次。新版可在登录页或邮箱目录底部查看版本，有更新时仅提示，不自动刷新或中断写入。
 
 欢迎到 [GitHub Issues](https://github.com/Mr-YuHengLi/OpenAIGE-Mail/issues) 提交反馈。请写版本、系统和浏览器、邮箱类型、复现步骤和预期结果。不要上传真实邮箱地址、密码、授权码、Cookie、令牌或未脱敏的邮件与附件。
+
+## English overview
+
+OpenAIGE-Mail is an AGPL-3.0 open-source webmail project for people who manage several personal or organization-owned email accounts, especially custom-domain users.
+
+- **Multi-account:** up to 10 mailboxes per browser workspace; receive, browse, search, and compose using a consistent PC/mobile interface. The app loads messages and attachments on demand. Provider authentication requirements still apply.
+- **Self-hosted:** run on infrastructure you control, with HTTPS and a protected data directory. See [Quick start](#快速启动). Test your own provider account and policies before relying on a deployment for important mail.
+- **Local translation:** supported browsers can translate opened mail using an on-demand language bundle; the original remains accessible. Availability varies by browser/device.
+- **Optional AI integration:** the [self-hosted private connector builder](integrations/self-hosted-plugin/README.md) creates an instance-specific package from your own HTTPS endpoint and configured OAuth client. Mailbox access and every send require the corresponding authorization. This is not a public ChatGPT directory listing or an official connector for third-party email providers.
+- **Independent workflow workspace:** [OpenAIGE Mail Workflows](public-workflow/) is a separate first-party task/follow-up organizer with no mailbox or email-sending access. Its source is available; public store review is not submitted.
+
+**Try it, report a real issue, or contribute:** [GitHub Issues](https://github.com/Mr-YuHengLi/OpenAIGE-Mail/issues). Please include the version, browser, provider type, reproducible steps and expected behavior. Use synthetic or redacted examples only; do not include mailbox passwords, codes, addresses, session/token data, or private messages. Feedback from real deployments helps improve provider compatibility.
 
 ## 许可证
 
