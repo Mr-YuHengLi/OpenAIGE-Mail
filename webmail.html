@@ -1309,6 +1309,94 @@ html,body{max-width:100%;overscroll-behavior:none}
 }
 .shell .sidebar .folders .folder.on .ic,.shell.phone-mailboxes .folders .folder.on .ic{color:var(--oa-blue)}
 
+
+/* Unified account onboarding: light, calm, one form and one clear action. */
+.login-wrap{background:#f5f6f8;min-height:0;height:var(--oa-account-vh,100dvh);align-items:safe center;justify-content:center;overflow-y:auto;overscroll-behavior-y:contain}
+.source-login{width:min(100%,420px);max-width:100%;gap:12px;margin:0 auto}
+.login.login-providers:not(.mail-add-form){width:100%;max-width:420px;padding:32px 30px 28px;border:1px solid var(--oa-line);border-radius:24px;box-shadow:0 20px 54px #2530440c;background:#fff}
+.login-providers .brand{gap:10px;margin:0 0 25px}
+.login-providers .brand .mark{width:60px;height:60px;border-radius:18px;background:var(--oa-tint);color:var(--oa-blue)}
+.login-providers .brand .mark .ic{width:30px;height:30px;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.login-providers .brand h1{font-size:26px;font-weight:650;color:var(--oa-ink);letter-spacing:-.035em}
+.login-providers .brand p{font-size:14px;line-height:1.5;color:var(--oa-meta);overflow-wrap:anywhere}
+.login-providers .field{margin:0 0 15px;min-width:0}
+.login-providers .field>label{display:block;margin:0 0 6px;font-size:13px;font-weight:610;color:var(--oa-ink)}
+.mail-entry-control,.login-providers .provider-select{position:relative;min-width:0}
+.mail-entry-control .ic,.login-providers .provider-select>.ic{position:absolute;inset-inline-start:13px;top:50%;transform:translateY(-50%);width:20px;height:20px;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;color:var(--oa-meta);pointer-events:none}
+.login-providers .mail-entry-control input,.login-providers .provider-select select,.account-sheet .mail-add-form .mail-entry-control input{
+ width:100%;min-width:0;min-height:50px;border:1px solid #dce2e8;border-radius:12px;background:#fff;color:var(--oa-ink);font-size:16px;padding:11px 13px 11px 43px;outline:0;
+}
+.login-providers .provider-select select{padding-inline-end:38px}
+.login-providers .mail-entry-control input:focus,.login-providers .provider-select select:focus{
+ border-color:var(--oa-blue);box-shadow:0 0 0 3px #1264c217;outline:0
+}
+.login-providers .provider-select::after{right:16px;color:var(--oa-meta);width:7px;height:7px}
+.login-providers .provider-select select:disabled,.login-providers .mail-entry-control input:disabled{background:#f3f5f7;color:var(--oa-meta)}
+.login-providers .provider-help,.login-providers .credential-help{font-size:12.5px;color:var(--oa-meta);line-height:1.5;margin:7px 1px 0;overflow-wrap:anywhere}
+.login-providers #providerMatch[data-kind="recognized"]{color:var(--oa-blue);font-weight:590}
+.login-providers #providerMatch[data-kind="attention"]{color:#785f37;font-weight:550}
+.login-providers .provider-suggestion,.login-providers .provider-retry{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:4px 0 0;padding:0 10px;border-radius:9px;font-size:13px;font-weight:610;color:var(--oa-blue);background:var(--oa-tint);text-align:left;overflow-wrap:anywhere}
+.login-providers .provider-suggestion .ic,.login-providers .provider-retry .ic{width:18px;height:18px;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.login-providers .provider-suggestion:hover,.login-providers .provider-retry:hover{background:var(--oa-tint-active)}
+.login-providers .btn-primary{display:flex;align-items:center;justify-content:center;min-height:50px;width:100%;margin-top:5px;border-radius:12px;background:var(--oa-blue);color:#fff;font-size:15.5px;font-weight:650;transition:background .15s ease;white-space:normal}
+.login-providers .btn-primary:hover:not(:disabled){background:#1056a5}
+.login-providers .btn-primary:disabled{opacity:1;background:#e7eaee;color:#79808a;cursor:default}
+.login-providers .err{font-size:13px;line-height:1.45;margin:0 0 7px;overflow-wrap:anywhere}
+.login-providers .hint{font-size:12px;line-height:1.5;margin:13px 0 0;color:var(--oa-meta);text-align:center}
+.source-login>.source-link{font-size:11px;color:var(--oa-meta);min-height:28px}
+.account-sheet[open]{border-radius:19px}
+.account-sheet .account-sheet-head{padding-block:8px;background:#fff;min-height:57px}
+.account-sheet .account-sheet-head h2{font-size:19px;color:var(--oa-ink);font-weight:650}
+.account-sheet .account-sheet-close{min-width:44px;min-height:44px;color:var(--oa-meta);display:flex;align-items:center;justify-content:center;border-radius:50%}
+.account-sheet .account-sheet-close:hover{background:#f1f3f6}
+.account-sheet .mail-add-form{width:100%;max-width:none;padding:2px 1px 5px;margin:0;background:#fff;border:0;border-radius:0;box-shadow:none}
+.account-sheet .mail-add-credentials-stage{margin:0 0 9px}
+.account-sheet .mail-add-back{display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:0 8px 0 2px;color:var(--oa-blue);font-size:14px;font-weight:620;border-radius:9px;background:transparent}
+.account-sheet .mail-add-back:hover{background:var(--oa-tint)}
+.account-sheet .mail-add-back .ic{width:20px;height:20px;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.account-sheet .mail-add-form .hint{text-align:left;margin:11px 1px 0}
+.account-sheet .account-sheet-count{margin:2px 1px 10px;color:var(--oa-meta);font-size:13px;font-weight:560}
+.account-sheet .account-sheet-list{flex:1 1 auto;min-height:0;max-height:min(47dvh,400px)}
+.account-sheet .account-sheet-entry{gap:3px;padding:3px 0;min-width:0;border-color:var(--oa-line)}
+.account-sheet .account-sheet-select{min-height:61px;padding:8px 7px;gap:10px;min-width:0;border-radius:11px;flex:1;align-items:center}
+.account-sheet .account-sheet-select[aria-current="true"]{background:var(--oa-tint)}
+.account-sheet .account-sheet-select[aria-current="true"]:hover{background:var(--oa-tint-active)}
+.account-sheet .account-glyph{width:39px;height:39px;display:grid;place-items:center;flex:none;border-radius:11px;background:#edf2f8;color:var(--oa-blue)}
+.account-sheet .account-glyph .ic{width:21px;height:21px;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.account-sheet .account-meta{flex:1;min-width:0}
+.account-sheet .account-meta b{font-size:14px;color:var(--oa-ink);line-height:1.35;font-weight:630;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-sheet .account-meta small{font-size:12px;line-height:1.35;color:var(--oa-meta);margin-top:3px}
+.account-sheet .selected-account-mark{display:grid;place-items:center;width:21px;height:21px;border:1px solid var(--oa-blue);border-radius:50%;color:var(--oa-blue);flex:none}
+.account-sheet .selected-account-mark .ic{width:14px;height:14px;stroke-width:2}
+.account-sheet .account-sheet-remove{display:flex;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px;border-radius:9px;color:var(--oa-meta);padding:0 6px;font-size:12px}
+.account-sheet .account-sheet-remove .ic,.account-sheet .account-sheet-add .ic{width:20px;height:20px;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.account-sheet .account-sheet-remove:hover{background:#f0f2f5;color:var(--oa-ink)}
+.account-sheet .account-sheet-actions{margin-top:12px;padding-top:12px;border-top:1px solid var(--oa-line)}
+.account-sheet .account-sheet-add{display:flex;align-items:center;justify-content:center;gap:7px;min-height:48px;width:100%;font-size:15px;font-weight:640;background:var(--oa-blue);border-radius:12px;color:white}
+.account-sheet .account-sheet-add:hover:not(:disabled){background:#1056a5}
+.account-sheet .account-sheet-add:disabled{background:#e7eaee;color:#79808a}
+.account-sheet .account-sheet-confirm-buttons{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.account-sheet .account-sheet-confirm-buttons .chip-btn{min-height:48px;border-radius:12px;background:#f1f3f6;color:var(--oa-ink);font-weight:620}
+.account-sheet .account-sheet-confirm-buttons .chip-btn.danger{border:1px solid #e5d9dc;background:#fff;color:#8c4349}
+@media(max-width:899px){
+ .login-wrap{background:#fff;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+ .login.login-providers:not(.mail-add-form){padding:22px 9px 16px;border:0;border-radius:0;box-shadow:none;background:transparent}
+ .source-login{gap:8px}
+ .login-providers .brand{margin-bottom:22px}
+ .login-providers .brand h1{font-size:25px}
+ .login-providers .field{margin-bottom:14px}
+ .account-sheet[open]{max-height:min(89dvh,calc(var(--oa-account-vh,100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 14px))}
+ .account-sheet .account-sheet-body{scroll-padding:10px}
+ .account-sheet .account-sheet-remove .remove-label{display:none}
+}
+@media(max-height:450px){
+ .login.login-providers:not(.mail-add-form){padding-block:10px}
+ .login-providers .brand{gap:5px;margin-bottom:15px}
+ .login-providers .brand .mark{display:none}
+ .account-sheet .account-sheet-head{min-height:49px;padding-block:2px}
+ .account-sheet .account-sheet-list{max-height:none}
+}
+
 </style></head><body>
 <div id="app"></div>
 <script>
@@ -1635,6 +1723,8 @@ const ICONS={
  archive:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9m-10 4h6"/>',
  junk:'<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M12 10v4m0 3.1v.1"/>',
  flagged:'<path d="M5 21V4m0 1c4-3 8 3 12 0v9c-4 3-8-3-12 0"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/>',
  account:'<rect x="4" y="7" width="16" height="13" rx="2"/><path d="M7 4h10M8 12h8m-8 4h5"/>',
  more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
  logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
@@ -1686,22 +1776,30 @@ function readProviderCatalog(payload){
 }
 function loginProviderAvailable(p){return !!p?.enabled&&p.auth!=="oauth2"}
 function loginAddressDomain(value){const s=value.trim(),i=s.lastIndexOf("@");return i>0&&s.indexOf("@")===i?s.slice(i+1).toLowerCase():""}
+const CUSTOM_MAIL_PROVIDER_IDS=new Set(["aliyun","tencent_exmail","gmail"]);
 function credentialFormMarkup(add=false){return `<form class="login login-providers${add?' mail-add-form':''}" id="loginForm" method="post" action="${add?'/api/workspace/add':'/api/login'}">
-  ${add?`<div class="mail-add-credentials-stage"><button type="button" class="chip-btn mail-add-back">返回账号列表</button></div>`:`<div class="brand"><div class="mark">${ic("mail")}</div><h1>Openaige 邮箱</h1>
-  <p>收发邮件，无需填写服务器地址</p></div>`}
-  <div class="field"><label for="provider">邮箱类型</label>
-   <div class="provider-select"><select id="provider" name="provider" aria-describedby="providerHelp providerMatch" disabled><option value="">自动识别</option></select></div>
-   <p class="provider-help" id="providerHelp">自定义域名，请选择邮箱类型</p>
-   <p class="provider-help" id="providerMatch" role="status"></p><button class="provider-suggestion" id="providerSuggestion" type="button" hidden></button></div>
-  <div class="field"><label for="em">邮箱地址</label>
-   <input id="em" name="email" type="email" inputmode="email" placeholder="name@example.com" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
-  <div class="field" id="credentialField" hidden><label for="pw" id="pwLabel">邮箱密码</label>
-   <input id="pw" name="password" type="password" autocomplete="current-password" aria-describedby="pwHelp" disabled>
-   <p class="credential-help" id="pwHelp"></p></div>
-  <p class="err" role="alert" id="loginError"></p>
-  <button class="btn-primary" id="loginBtn" type="submit" disabled>${add?"添加邮箱":"登录"}</button>
-  <p class="hint">第三方邮件客户端。凭证仅用于连接所选邮箱服务商。</p></form>`}
+   ${add?`<div class="mail-add-credentials-stage"><button type="button" class="chip-btn mail-add-back">${ic("back")}返回账户</button></div>`:`<div class="brand"><div class="mark">${ic("mail")}</div><h1>Openaige 邮箱</h1>
+   <p>连接你的邮箱，统一收发邮件。</p></div>`}
+   <div class="field"><label for="em">邮箱地址</label>
+    <div class="mail-entry-control">${ic("mail")}<input id="em" name="email" type="email" inputmode="email" placeholder="name@example.com" autocomplete="username" autocapitalize="none" spellcheck="false" required></div></div>
+   <div class="field"><label for="provider">邮箱类型</label>
+    <div class="provider-select">${ic("globe")}<select id="provider" name="provider" aria-describedby="providerHelp providerMatch" disabled><option value="">自动识别</option></select></div>
+    <p class="provider-help" id="providerHelp">默认自动识别，也可手动选择。</p>
+    <p class="provider-help" id="providerMatch" role="status"></p><button class="provider-suggestion" id="providerSuggestion" type="button" hidden></button>
+    <button class="provider-retry" id="providerRetry" type="button" hidden>${ic("refresh")}重新加载邮箱类型</button></div>
+   <div class="field" id="credentialField" hidden><label for="pw" id="pwLabel">邮箱密码</label>
+    <div class="mail-entry-control">${ic("lock")}<input id="pw" name="password" type="password" autocomplete="current-password" aria-describedby="pwHelp" disabled></div>
+    <p class="credential-help" id="pwHelp"></p></div>
+   <p class="err" role="alert" id="loginError"></p>
+   <button class="btn-primary" id="loginBtn" type="submit" disabled>${add?"添加邮箱":"登录邮箱"}</button>
+   <p class="hint">凭证仅用于连接所选邮箱服务商。</p></form>`}
+function refreshAccountViewport(){
+ const v=window.visualViewport;if(v)document.documentElement.style.setProperty("--oa-account-vh",Math.round(v.height)+"px")
+}
+window.visualViewport?.addEventListener("resize",refreshAccountViewport,{passive:true});
+window.visualViewport?.addEventListener("scroll",refreshAccountViewport,{passive:true});
 function loginView(msg="",previousEmail=""){
+ refreshAccountViewport();
  ++listEpoch;++detailEpoch;app.classList.remove("is-reading");document.querySelector(".scrim")?.remove();closeCompose(true);
  app.innerHTML=`<div class="login-wrap"><div class="source-login">${credentialFormMarkup()}<a class="source-link" href="https://github.com/Mr-YuHengLi/OpenAIGE-Mail" target="_blank" rel="noopener noreferrer">源代码 · AGPL-3.0</a></div></div>`;
  bindMailCredentials($("#loginForm"),msg,previousEmail,"/api/login",d=>beginMailbox(d.email))
@@ -1709,13 +1807,21 @@ function loginView(msg="",previousEmail=""){
 function bindMailCredentials(form,msg,previousEmail,endpoint,complete,onBusy=()=>{}){
  const field=s=>form.querySelector(s);
  const email=field("#em"),pw=field("#pw"),select=field("#provider"),button=field("#loginBtn");
- const status=field("#providerMatch"),credential=field("#credentialField"),pwLabel=field("#pwLabel"),pwHelp=field("#pwHelp"),suggest=field("#providerSuggestion"),err=field("#loginError");
+ const status=field("#providerMatch"),providerHelp=field("#providerHelp"),retry=field("#providerRetry"),credential=field("#credentialField"),pwLabel=field("#pwLabel"),pwHelp=field("#pwHelp"),suggest=field("#providerSuggestion"),err=field("#loginError");
  email.value=previousEmail;err.textContent=msg;
- let catalog=null,loadFailed=false,busy=false,inferred=null,credentialProvider="",capacityBlocked=false;
+ let catalog=null,loadFailed=false,catalogLoading=false,busy=false,inferred=null,credentialProvider="",credentialIdentity="",capacityBlocked=false;
  const current=()=>select.value?catalog?.providers.find(p=>p.id===select.value):inferred;
  const doesNotMatch=p=>!!select.value&&!!inferred&&inferred.id!==p?.id;
+ const currentIdentity=()=>email.value.trim().toLowerCase();
+ const validAddress=()=>!!loginAddressDomain(email.value)&&email.validity.valid;
+ const supportsDomain=p=>{
+  const domain=loginAddressDomain(email.value);
+  return !!domain&&!!p&&(inferred?inferred.id===p.id:p.domains.includes(domain)||CUSTOM_MAIL_PROVIDER_IDS.has(p.id))
+ };
  const state=()=>{
-  const p=current(),available=loginProviderAvailable(p),mismatch=doesNotMatch(p),acceptsSecret=available&&!mismatch;
+  const p=current(),available=loginProviderAvailable(p),mismatch=doesNotMatch(p),valid=validAddress(),domain=loginAddressDomain(email.value);
+  const incompatible=!!(valid&&p&&!mismatch&&!supportsDomain(p));
+  const acceptsSecret=available&&valid&&!mismatch&&!incompatible;
   const appPassword=p?.auth==="app_password";
   pwLabel.textContent=appPassword?"客户端授权码":"邮箱密码";
   pw.placeholder=appPassword?"输入邮箱服务商生成的授权码":"输入邮箱密码";
@@ -1725,31 +1831,40 @@ function bindMailCredentials(form,msg,previousEmail,endpoint,complete,onBusy=()=
   email.disabled=busy;select.disabled=busy||!catalog?.providers.length;
   pwHelp.textContent=acceptsSecret?(p.hint||(appPassword?"请使用邮箱服务商提供的客户端授权码，不是网页邮箱密码。":"如服务商或企业管理员启用了客户端安全密码，请使用其专用密码。")):"";
   suggest.hidden=!mismatch;suggest.disabled=busy;
-  if(mismatch)suggest.textContent="切换至 "+inferred.label;
-  let info="";
-  if(!catalog)info=loadFailed?"暂时无法加载邮箱类型，请刷新后重试。":"正在载入邮箱类型…";
-  else if(!catalog.providers.length)info="暂无可用邮箱类型。";
-  else if(catalog.legacy&&!p)info="当前仅支持手动选择阿里企业邮箱。";
-  else if(mismatch)info="此邮箱域名通常属于 "+inferred.label+"，切换后再登录。";
-  else if(p&&!available)info=(select.value?"":"已识别为 "+p.label+"。")+
-    (p.hint||(p.auth==="oauth2"?"该邮箱需要官方授权登录，目前未开通。":"该邮箱暂未开通。"));
-  else if(!select.value&&p)info="已识别为 "+p.label+"。";
-  else if(!select.value&&loginAddressDomain(email.value))info="未自动识别这个邮箱类型。";
+  if(mismatch){suggest.textContent="切换至 "+inferred.label}
+  retry.hidden=!loadFailed;retry.disabled=busy||catalogLoading;
+  let info="",kind="",help="";
+  if(!domain&&!select.value)help="默认自动识别，也可手动选择。";
+  else if(valid&&!inferred&&!select.value)help="自定义域名，请选择邮箱类型。";
+  else if(incompatible)help="自定义域邮箱请选择实际服务商：阿里企业邮箱、腾讯企业邮箱或 Gmail。";
+  if(!catalog){info=loadFailed?"暂时无法载入邮箱类型。":"正在载入邮箱类型…";kind=loadFailed?"attention":""}
+  else if(!catalog.providers.length){info="暂无可用邮箱类型。";kind="attention"}
+  else if(catalog.legacy&&!p){info="请选择阿里企业邮箱。";kind="attention"}
+  else if(mismatch){info="此邮箱属于 "+inferred.label+"，请选择匹配的类型。";kind="attention"}
+  else if(incompatible){info="所选邮箱类型不支持此地址。";kind="attention"}
+  else if(p&&!available){info=(select.value?"":"已识别为 "+p.label+"。")+
+    (p.hint||(p.auth==="oauth2"?"该邮箱需要官方授权登录，目前未开通。":"该邮箱暂未开通。"));kind="attention"}
+  else if(valid&&p){info=(select.value?"已选择 ":"已识别为 ")+p.label;kind="recognized"}
   if(status.textContent!==info)status.textContent=info;
-  button.disabled=busy||!acceptsSecret||capacityBlocked;
-  button.textContent=busy?(endpoint==="/api/login"?"登录中…":"添加中…"):p&&!available?"暂未开通":endpoint==="/api/login"?"登录":"添加邮箱";
+  status.dataset.kind=kind;providerHelp.textContent=help;
+  button.disabled=busy||!acceptsSecret||!pw.value||capacityBlocked;
+  button.textContent=busy?(endpoint==="/api/login"?"登录中…":"添加中…"):p&&!available?"暂未开通":endpoint==="/api/login"?"登录邮箱":"添加邮箱";
  };
  function matchAddress(){
   const domain=loginAddressDomain(email.value);
   const matches=domain?catalog?.providers.filter(p=>p.domains.includes(domain))||[]:[];
   inferred=matches.length===1?matches[0]:null;
-  const p=current(),next=loginProviderAvailable(p)&&!doesNotMatch(p)?p.id:"";
-  if(next!==credentialProvider){pw.value="";credentialProvider=next}
+  const p=current(),identity=currentIdentity(),next=loginProviderAvailable(p)&&validAddress()&&supportsDomain(p)?p.id:"";
+  // Do not erase an initial browser autofill. Once bound, never retain a prior account's password.
+  if(credentialProvider&&(next!==credentialProvider||identity!==credentialIdentity))pw.value="";
+  credentialProvider=next;credentialIdentity=next?identity:"";
   state()
  }
  email.addEventListener("input",()=>{err.textContent="";matchAddress()});
  email.addEventListener("change",matchAddress);
  email.addEventListener("blur",matchAddress);
+ pw.addEventListener("input",()=>{err.textContent="";state()});pw.addEventListener("change",state);
+ form.addEventListener("focusin",matchAddress);
  select.addEventListener("change",()=>{pw.value="";err.textContent="";matchAddress()});
  suggest.addEventListener("click",()=>{if(!inferred||busy)return;
   pw.value="";select.value=inferred.id;err.textContent="";matchAddress();
@@ -1760,7 +1875,7 @@ function bindMailCredentials(form,msg,previousEmail,endpoint,complete,onBusy=()=
   e.preventDefault();if(busy||capacityBlocked||!form.isConnected)return;
   matchAddress();
   const p=current(),address=email.value.trim(),password=pw.value;
-  if(!loginProviderAvailable(p)||doesNotMatch(p)||!address||!password)return;
+  if(!loginProviderAvailable(p)||!validAddress()||!supportsDomain(p)||!address||!password)return;
   const body={email:address,password};
   if(!catalog.legacy||endpoint!=="/api/login")body.provider=p.id;
   busy=true;onBusy(true);form.setAttribute("aria-busy","true");err.textContent="";state();
@@ -1782,7 +1897,8 @@ function bindMailCredentials(form,msg,previousEmail,endpoint,complete,onBusy=()=
    }finally{busy=false;onBusy(false);if(form.isConnected){form.removeAttribute("aria-busy");state()}}
  };
  state();
- (async()=>{
+ async function loadCatalog(){
+  if(catalogLoading||!form.isConnected)return;catalogLoading=true;loadFailed=false;state();
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);
   try{
    const r=await fetch("/api/providers",{cache:"no-store",credentials:"same-origin",signal:controller.signal,headers:{Accept:"application/json"}});
@@ -1801,8 +1917,9 @@ function bindMailCredentials(form,msg,previousEmail,endpoint,complete,onBusy=()=
   }catch{
    if(!form.isConnected)return;
    loadFailed=true;select.replaceChildren(new Option("自动识别",""));state()
-  }finally{clearTimeout(timer)}
- })();
+  }finally{clearTimeout(timer);catalogLoading=false;if(form.isConnected)state()}
+ }
+ retry.addEventListener("click",loadCatalog);loadCatalog();
 }
 /* ---------- connected mail accounts ---------- */
 let mailWorkspace=null,workspaceAvailable=false,activeMember="",allInbox=false,accountBusy=false,accountOpener=null,accountView="";
@@ -2046,11 +2163,12 @@ function drawAccountSheet(view="list",target=""){
   <p class="account-sheet-count" aria-live="polite">已添加 ${count} / ${cap} 个邮箱</p>
   ${count>=6?`<input type="search" inputmode="search" spellcheck="false" autocomplete="off" class="account-sheet-search" aria-label="搜索邮箱账户" placeholder="搜索邮箱账户">`:""}</div>
   <div class="account-sheet-list">${mailWorkspace.members.map(m=>`<div class="account-sheet-entry">
-  <button type="button" class="account-sheet-select" data-switch-member="${m.id}">
-   ${avatarHTML(m.email)}<span class="account-meta"><b title="${esc(m.email)}">${esc(m.email)}</b>
-    <small>${esc(providerLabels[m.provider]||m.provider)}${m.id===activeMember&&!allInbox?" · 当前邮箱":""}</small></span></button>
-  <button type="button" class="account-sheet-remove" data-remove-member="${m.id}" aria-label="移除 ${esc(m.email)}">移除</button></div>`).join("")}<p class="account-sheet-empty" hidden>未找到相关邮箱。</p></div>
-  <div class="account-sheet-actions"><button type="button" class="account-sheet-add" id="accountAdd" ${full?'disabled aria-describedby="account-limit"':""}>＋ 添加邮箱</button>
+  <button type="button" class="account-sheet-select" data-switch-member="${m.id}"${m.id===activeMember&&!allInbox?' aria-current="true"':""}>
+    <span class="account-glyph">${ic("mail")}</span><span class="account-meta"><b title="${esc(m.email)}">${esc(m.email)}</b>
+    <small>${esc(providerLabels[m.provider]||m.provider)}${m.id===activeMember&&!allInbox?" · 当前邮箱":""}</small></span>
+     ${m.id===activeMember&&!allInbox?`<span class="selected-account-mark" aria-hidden="true">${ic("check")}</span>`:""}</button>
+   <button type="button" class="account-sheet-remove" data-remove-member="${m.id}" aria-label="移除 ${esc(m.email)}" title="移除邮箱">${ic("trash")}<span class="remove-label">移除</span></button></div>`).join("")}<p class="account-sheet-empty" hidden>未找到相关邮箱。</p></div>
+  <div class="account-sheet-actions"><button type="button" class="account-sheet-add" id="accountAdd" ${full?'disabled aria-describedby="account-limit"':""}>${ic("plus")}<span>添加邮箱</span></button>
   ${full?`<p class="account-sheet-limit" id="account-limit">${esc(mailLimitNotice())}</p>`:""}</div>
   <p class="account-sheet-message" id="accountMessage" role="status"></p>`;
  body.querySelectorAll("[data-switch-member]").forEach(b=>b.onclick=()=>selectMailbox(b.dataset.switchMember));
@@ -2085,7 +2203,7 @@ async function openMailAccounts(){
  accountFilter="";accountOpener=document.activeElement;const box=document.createElement("dialog");box.id="mailAccounts";box.className="account-sheet";
  box.setAttribute("aria-labelledby","accountSheetTitle");
  box.innerHTML=`<header class="account-sheet-head"><h2 id="accountSheetTitle">邮箱账户</h2><button type="button" class="icon-btn account-sheet-close" aria-label="关闭账号管理">${ic("x")}</button></header><div class="account-sheet-body"></div>`;
- document.body.appendChild(box);drawAccountSheet();box.showModal();
+ document.body.appendChild(box);drawAccountSheet();box.showModal();refreshAccountViewport();
  box.querySelector(".account-sheet-close").onclick=()=>dismissMailAccounts();
  box.addEventListener("cancel",e=>{e.preventDefault();dismissMailAccounts()});
  box.addEventListener("click",e=>{if(e.target!==box)return;
