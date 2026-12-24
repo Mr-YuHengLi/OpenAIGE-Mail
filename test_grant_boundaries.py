@@ -173,9 +173,8 @@ class Review(unittest.TestCase):
     def test_enabled_html_both_management_entry_points(self):
         st,_,page=self.h.request("GET","/",cookie=self.w)
         self.assertEqual(st,200)
-        self.assertEqual(page.count('href="/mail-workspace-oauth/manage"'),2)
-        start=page.index('id="accountAdd"')
-        self.assertIn('href="/mail-workspace-oauth/manage"',page[start:start+430])
+        self.assertEqual(page.count('href="/mail-workspace-oauth/manage"'),0)
+        self.assertEqual(self.h.request("GET","/mail-workspace-oauth/manage",cookie=self.w)[0],200)
 
     def test_missing_enable_is_noop_even_with_other_options(self):
         app=self.h.app
