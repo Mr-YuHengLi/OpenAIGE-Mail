@@ -921,6 +921,8 @@ class Handler(BaseHTTPRequestHandler):
                     workspace.inbox(sys.modules[__name__],self,urllib.parse.parse_qs(parsed.query,keep_blank_values=True))
                 finally:
                     self.inbox_record=None
+            elif path == '/api/compose/limits':
+                self.api_attachment_limits()
             elif path == '/api/providers':
                 self.send_json(200, providers.registry())
             elif path == '/api/me':
@@ -1220,11 +1222,113 @@ class Handler(BaseHTTPRequestHandler):
             return
         return self.send_json(403, {'error': '为保护邮箱隐私，已禁止自动加载远程图片；原邮件不受影响'})
 
+    def api_attachment_limits(self):
+        import attachment_stream as stream
+        auth=self.require_auth()
+        if not auth: return
+        _,box=auth
+        if not stream.SLOTS.acquire(False):
+            return self.send_json(503,{"error":"邮件服务暂忙，请稍后再试"})
+        try:
+            with providers.smtp_login(box.provider,box.email,box.password,timeout=15) as smtp:
+                if isinstance(box,workspace.ScopedMailbox): box.guard()
+                limit=stream.smtp_size(smtp)
+            self.send_json(200,{"smtp_message_bytes":limit,"source":"smtp_size" if limit else "not_advertised"})
+        finally:
+            stream.SLOTS.release()
+
+    def api_send_stream(self,email_addr,box):
+        import attachment_stream as stream
+        import tempfile
+        self.close_connection=True
+        if not self.is_https:
+            return self.send_json(403,{"error":"请使用 HTTPS"})
+        if not stream.SLOTS.acquire(False):
+            return self.send_json(503,{"error":"发送资源暂忙，请稍后再试","code":"stream_not_sent"})
+        try:
+            self.connection.settimeout(15)
+            length=int(self.headers.get("Content-Length","-1"))
+            if self.headers.get("Transfer-Encoding"): raise ValueError("unsupported transfer encoding")
+            def guard():
+                if isinstance(box,workspace.ScopedMailbox): box.guard()
+                else:
+                    current=mailbox_for(email_addr)
+                    if session_email(self)!=email_addr or not current or current.credential_fingerprint!=box.credential_fingerprint: raise ValueError("session changed")
+            data,files=stream.metadata(self.rfile,length,time.monotonic()+15)
+            guard()
+            draft_uid=data.get("draftUid")
+            if draft_uid is not None:
+                if type(draft_uid)!=int or not 1<=draft_uid<=4294967295:raise ValueError("invalid draft UID")
+                if isinstance(box,workspace.ScopedMailbox):
+                    box.expect("drafts",data.get("uid_validity"))
+                    box.check_folder()
+            with tempfile.TemporaryFile(mode="w+b") as out:
+                rec,size=stream.compose(self.rfile,out,email_addr,data,files,guard=guard)
+                guard()
+                if draft_uid is not None and isinstance(box,workspace.ScopedMailbox):box.check_folder()
+                # Connect only after the entire submission body was received.
+                delivered=False
+                try:
+                    with providers.smtp_login(box.provider,box.email,box.password,timeout=30) as smtp:
+                        stream.submit(smtp,out,email_addr,rec,size,guard)
+                        delivered=True
+                except stream.DeliveryUncertain:
+                    self.workspace_record=None
+                    return self.send_json(200,{"ok":False,"delivery_unknown":True})
+                except Exception:
+                    if not delivered: raise
+                sent_copy="provider" if providers.PROVIDERS[box.provider].sends_to_sent else "not_saved"
+                if sent_copy=="not_saved":
+                    imap_conn=None
+                    try:
+                        guard()
+                        imap_conn=providers.imap_login(box.provider,box.email,box.password,timeout=20)
+                        folders=box._discover(imap_conn)
+                        if stream.append_sent(imap_conn,qname(folders["sent"]),out,size,guard):
+                            sent_copy="saved"
+                    except Exception:
+                        pass # SMTP succeeded: never retry submission or ambiguous APPEND.
+                    finally:
+                        if imap_conn is not None:
+                            try:imap_conn.shutdown()
+                            except Exception:pass
+            self.workspace_record=None
+            draft_copy="not_applicable"
+            if draft_uid is not None:
+                draft_copy="preserved_or_unconfirmed"
+                if isinstance(box,workspace.ScopedMailbox):
+                    try:
+                        guard()
+                        box.check_folder() # bound original UIDVALIDITY
+                        move_messages(box,"drafts",[draft_uid],permanent=True)
+                        draft_copy="removed"
+                    except Exception:pass
+            try:cache_del_prefix(f"{email_addr}|list|")
+            except Exception:pass # already accepted, cache failure cannot imply send failure.
+            self.send_json(200,{"ok":True,"sent_copy":sent_copy,"draft_copy":draft_copy})
+        except stream.ProviderLimit as e:
+            msg="邮件服务商拒绝此邮件大小或存储容量"
+            if e.code:msg+=f"（SMTP {e.code}）"
+            if e.limit is not None and e.size is not None:msg+=f"：邮件 {e.size} 字节，服务商公布的 SIZE 为 {e.limit} 字节"
+            self.send_json(413,{"error":msg,"code":"provider_size","smtp_message_bytes":e.limit,"message_bytes":e.size,"smtp_code":e.code})
+        except stream.ProviderRejected as e:
+            stage_names={"sender":"发件人","recipient":"收件人","data_start":"邮件提交","data_end":"邮件内容"}
+            msg=f"邮件服务商拒绝{stage_names.get(e.stage,'发送')}（SMTP {e.code}）"
+            self.send_json(422,{"error":msg,"code":"provider_rejected","smtp_code":e.code,"stage":e.stage})
+        except stream.ResourceBusy:
+            self.send_json(503,{"error":"本机临时发送资源不足，请稍后再试","code":"stream_not_sent"})
+        except (ValueError,TypeError,KeyError):
+            self.send_json(400,{"error":"邮件格式或当前邮箱授权无效","code":"stream_not_sent"})
+        finally:
+            stream.SLOTS.release()
+
     def api_send(self):
         auth = self.require_auth()
         if not auth:
             return
         email_addr, box = auth
+        if self.headers.get("Content-Type","").split(";",1)[0].strip().lower()=="application/vnd.openaige.mail-stream":
+            return self.api_send_stream(email_addr,box)
         data = self.read_json()
         to = (data.get("to") or "").strip()
         if not to:
