@@ -3349,7 +3349,7 @@ function compose(p={}){
  composeOrigin=p.origin||null;
  composeSender=composeOrigin?.member||(!allInbox?activeMember:"");
  if(composeOrigin&&mailWorkspace&&!memberAccount(composeSender)){toast("所属邮箱已移除。");return}
- composeOpener=document.activeElement;draftUid=p.draftUid||null;attach=[];attachReading=false;composeBusy=false;
+ composeOpener=document.activeElement;draftUid=p.draftUid||null;attach=[];attachReading=false;composeBusy=false;composeDeliveryUncertain=false;
  const ov=document.createElement("div");ov.className="overlay";ov.id="composeOverlay";
  ov.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="composeTitle" tabindex="-1">
   <div class="sheet-head"><button class="cancel" onclick="closeCompose()">取消</button>
@@ -3365,32 +3365,28 @@ function compose(p={}){
    <button type="button" class="foot-btn" id="chooseAttachments" onclick="chooseAttachment()">${ic("clip","ic sm")}附件</button>
    <input type="file" id="file" multiple hidden>
    <button type="button" class="foot-btn" id="saveDraftBtn" onclick="saveDraft()">${ic("save","ic sm")}存草稿</button>
-   <span class="att-names" id="attlist"></span>
+   <span class="att-names" id="attlist"></span><span class="att-names" id="attlimit" aria-live="polite"></span>
    <p class="err" id="cerr" role="alert"></p>
   </div></div>`;
  document.body.appendChild(ov);app.inert=true;
  ov.addEventListener("click",e=>{if(e.target===ov)closeCompose()});
- const sel=$("#fromAccount");if(sel)sel.onchange=()=>{composeSender=memberAccount(sel.value)?.id||"";$("#cerr").textContent="";updateComposeControls()};
- refreshComposeViewport();updateComposeControls();
- $("#file").onchange=async e=>{const request=++composeRequest,files=[...e.target.files],next=[];
-  attachReading=true;$("#attlist").textContent="正在读取附件…";updateComposeControls();
-  try{for(const f of files){const buf=await f.arrayBuffer();if(request!==composeRequest||!ov.isConnected)return;
-    let bin="";const bytes=new Uint8Array(buf);
-    for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
-    next.push({filename:f.name,contentType:f.type||"application/octet-stream",data:btoa(bin)})}
-   attach=next;
-  }catch(err){if(request===composeRequest&&ov.isConnected)$("#cerr").textContent="未能读取附件，请重新选择。"}
-  finally{if(request===composeRequest&&ov.isConnected){attachReading=false;$("#attlist").textContent=attach.map(a=>a.filename).join("、");updateComposeControls()}}
- };
+ const readLimit=async()=>{const sender=composeSender;const el=$("#attlimit");if(!el||!canComposeFrom())return;el.textContent="正在查询邮箱发送限制…";
+ try{const cap=await scopedMailApi("/api/compose/limits",{},sender);
+ if(ov.isConnected&&sender===composeSender)el.textContent=cap.smtp_message_bytes?"服务商整封邮件上限："+cap.smtp_message_bytes.toLocaleString()+" 字节（含附件编码）":"服务商未公布固定邮件大小上限";
+ }catch(e){if(ov.isConnected&&sender===composeSender)el.textContent="暂无法查询发送限制，以服务商最终返回为准"}};
+ const sel=$("#fromAccount");if(sel)sel.onchange=()=>{composeSender=memberAccount(sel.value)?.id||"";$("#cerr").textContent="";updateComposeControls();readLimit()};
+ refreshComposeViewport();updateComposeControls();readLimit();
+ $("#file").onchange=e=>{attach=[...e.target.files];$("#attlist").textContent=attach.map(f=>f.name).join("、");updateComposeControls()};
  ov.querySelector(".sheet")?.focus({preventScroll:true});
  if(!window.matchMedia("(max-width:899px)").matches)requestAnimationFrame(()=>{if(ov.isConnected)
   $(mailWorkspace&&!composeSender?"#fromAccount":p.to?"#body":"#to")?.focus({preventScroll:true})})
 }
 function chooseAttachment(){$("#file")?.click()}
 function canComposeFrom(){return !mailWorkspace||!!memberAccount(composeSender)}
+let composeDeliveryUncertain=false;
 function updateComposeControls(){
  const b=$("#sendBtn"),pick=$("#chooseAttachments"),save=$("#saveDraftBtn"),sel=$("#fromAccount"),blocked=!canComposeFrom();
- if(b)b.disabled=attachReading||composeBusy||blocked;if(pick)pick.disabled=composeBusy;
+ if(b)b.disabled=attachReading||composeBusy||blocked||composeDeliveryUncertain;if(pick)pick.disabled=composeBusy;
  if(save)save.disabled=attachReading||composeBusy||blocked;if(sel)sel.disabled=composeBusy
 }
 function refreshComposeViewport(){const ov=$("#composeOverlay"),v=window.visualViewport;if(!ov||!v)return;
@@ -3417,14 +3413,23 @@ function afterCompose(sender,f){
  if(folder!==f||account)displayScope(f);else listView(true)
 }
 async function send(){
- const ov=$("#composeOverlay");if(composeBusy||attachReading||!ov||!canComposeFrom())return;
+ const ov=$("#composeOverlay");if(composeBusy||composeDeliveryUncertain||attachReading||!ov||!canComposeFrom())return;
  const d=formData(),b=$("#sendBtn"),sender=composeSender;
  if(!d.to){$("#cerr").textContent="请填写收件人";$("#to").focus();return}
+ const streaming=attach.length>0;
+ const uncertain=()=>{if(!ov.isConnected)return;composeDeliveryUncertain=true;composeBusy=false;updateComposeControls();b.textContent="结果未确认";$("#cerr").textContent="发送结果未确认，请先检查发件邮箱或向收件人核实，勿重复发送。可复制正文或关闭此邮件。"};
  composeBusy=true;updateComposeControls();b.textContent="发送中…";
  try{
-  await scopedMailApi("/api/send",{method:"POST",body:JSON.stringify({...d,attachments:attach})},sender);
+  let result;
+  if(attach.length){
+   const metadata=new TextEncoder().encode(JSON.stringify({...d,files:attach.map(f=>({filename:f.name,size:f.size}))}));
+   const prefix=new Uint8Array(4);new DataView(prefix.buffer).setUint32(0,metadata.length);
+   result=await scopedMailApi("/api/send",{method:"POST",headers:{"Content-Type":"application/vnd.openaige.mail-stream"},body:new Blob([prefix,metadata,...attach])},sender);
+  }else result=await scopedMailApi("/api/send",{method:"POST",body:JSON.stringify({...d,attachments:[]})},sender);
+  if(result.delivery_unknown||result.ok!==true){uncertain();return}
+  if(result.sent_copy==="not_saved"||result.draft_copy==="preserved_or_unconfirmed"){if(ov.isConnected){afterCompose(sender,"sent");toast("邮件已发送"+(result.sent_copy==="not_saved"?"，未确认保存已发副本":"")+(result.draft_copy==="preserved_or_unconfirmed"?"，原草稿未确认清理":""))};return}
   if(ov.isConnected){afterCompose(sender,"sent");toast("已发送")}
- }catch(e){if(!ov.isConnected)return;const err=$("#cerr");if(err)err.textContent=e.message;
+ }catch(e){if(!ov.isConnected)return;if(!["stream_not_sent","provider_size","provider_rejected"].includes(e.code)&&![401,403,409].includes(e.status)){uncertain();return}const err=$("#cerr");if(err)err.textContent=e.message;
   composeBusy=false;updateComposeControls();b.innerHTML=ic("sent","ic sm")+"发送"}
 }
 async function saveDraft(){
